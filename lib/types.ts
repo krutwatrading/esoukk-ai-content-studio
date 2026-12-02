@@ -1,4 +1,4 @@
-export type ProductData={title:string;handle:string;url:string;vendor?:string;productType?:string;description:string;price:number;compareAtPrice?:number|null;currency:string;images:string[];variants:Array<{id:string|number;title:string;price:number;available:boolean}>};
+export type ProductData={title:string;handle:string;url:string;vendor?:string;productType?:string;description:string;price:number;compareAtPrice?:number|null;currency:string;images:string[];options?:Array<{name:string;values:string[]}>;variants:Array<{id:string|number;title:string;price:number;available:boolean;image?:string;selectedOptions?:Array<{name:string;value:string}>}>};
 export type BrandProfile={storeName:string;websiteUrl:string;voice:string[];audiences:string[];approvedCtas:string[];prohibitedClaims:string[]};
 export type VisualStyle="luxury"|"minimal"|"studio"|"summer"|"uae-lifestyle"|"gym"|"casual"|"resort"|"premium-black"|"editorial";
 export type CampaignRequest={product:ProductData;goal:"new-arrival"|"sales"|"awareness"|"engagement";language:"English"|"Arabic"|"Bilingual";style:VisualStyle;offer?:string;audience?:string;brandProfile?:BrandProfile};

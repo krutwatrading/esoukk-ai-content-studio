@@ -40,6 +40,7 @@ async function uploadGeneratedImage(organizationId: string, image: string) {
 }
 
 type RevisionJob = { index: number; instruction: string };
+type ColorVariant = { name: string; referenceImage?: string };
 
 async function planRevisions(client: OpenAI, brief: string, imageTotal: number, selectedIndex: number): Promise<RevisionJob[]> {
   const response = await client.responses.create({
@@ -97,6 +98,11 @@ export async function POST(req: NextRequest) {
       .slice(0, 4);
     if (!sourceUrls.length) throw new Error("A Shopify product reference image is required.");
     const productReferences = await Promise.all(sourceUrls.map((url: string, index: number) => downloadImage(url, `shopify-product-reference-${index + 1}`)));
+    const colorVariants: ColorVariant[] = (Array.isArray(body.colorVariants) ? body.colorVariants : []).flatMap((item: unknown) => {
+      if (!item || typeof item !== "object") return [];
+      const record = item as Record<string, unknown>, name = String(record.name || "").trim(), referenceImage = String(record.referenceImage || "").trim();
+      return name ? [{ name, referenceImage: referenceImage || undefined }] : [];
+    }).filter((item: ColorVariant, index: number, items: ColorVariant[]) => items.findIndex(candidate => candidate.name.toLowerCase() === item.name.toLowerCase()) === index).slice(0, 6);
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const model = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2";
     const direction = directions[body.style] || directions.luxury;
@@ -110,13 +116,16 @@ DO NOT CHANGE: colour or colour placement; print; silhouette; proportions; neckl
     const corrections = String(body.corrections || "").trim();
     if (existingImages.length && corrections) {
       const selectedIndex = Math.min(existingImages.length - 1, Math.max(0, Number(body.selectedIndex) || 0));
+      const imageColors = Array.isArray(body.imageColors) ? body.imageColors.map(String) : [];
       const revisionPlan = await planRevisions(client, corrections, existingImages.length, selectedIndex);
       const replacements = await Promise.all(revisionPlan.map(async job => {
         const { index, instruction } = job;
         const candidate = await downloadImage(existingImages[index], `campaign-option-${index + 1}`);
+        const targetColor = String(imageColors[index] || "").trim();
         const prompt = `Revise campaign option ${index + 1} according to this specific creative-director instruction: ${instruction.slice(0, 1200)}
 The first supplied image is the existing campaign option to revise. Every remaining supplied image is an authoritative Shopify reference of the exact product.
 ${productContext}
+${targetColor ? `LOCKED SHOPIFY VARIANT COLOUR: ${targetColor}. The revised product must remain exactly this colour; do not switch to another available colour.` : ""}
 TARGETED REVISION: change what the creative-director instruction requests while preserving successful, non-conflicting aspects of the existing option. The product lock overrides any conflicting revision request. Make the scene logically complete: location, action, pose, full wardrobe, accessories, lighting and camera framing must all agree. A model in a mall, street, road, office or gym must wear suitable footwear unless barefoot styling is explicitly requested; beach or pool scenes may be barefoot. If the advertised product is footwear, the model must wear the exact referenced footwear and show it clearly. Show the complete advertised product with safe margin and no obstruction. Produce exactly one polished photorealistic vertical 4:5 campaign photograph in one continuous scene. Never create a grid, split screen, contact sheet, diptych, triptych or multi-panel collage unless the client explicitly requests that format. No added text, invented logo, watermark or border.`;
         const result = await client.images.edit({ model, image: [candidate, ...productReferences], prompt, size: "1024x1536", quality: "medium", n: 1 });
         const image = result.data?.[0]?.b64_json;
@@ -126,14 +135,21 @@ TARGETED REVISION: change what the creative-director instruction requests while 
       return NextResponse.json({ replacements, revisionPlan, model });
     }
 
-    const prompt = `Create one premium ecommerce campaign photograph. Use every supplied Shopify image only as an authoritative reference for the exact same advertised product. This API request will return multiple separate outputs, so this individual output must contain exactly one photograph.
+    const jobs: ColorVariant[] = colorVariants.length ? colorVariants : Array.from({ length: 4 }, () => ({ name: "" }));
+    const generated = await Promise.all(jobs.map(async (color, index) => {
+      const colorReference = color.referenceImage ? await downloadImage(color.referenceImage, `shopify-${color.name || `creative-${index + 1}`}-reference`) : null;
+      const references = colorReference ? [colorReference, ...productReferences] : productReferences;
+      const prompt = `Create one premium ecommerce campaign photograph. Use every supplied Shopify image only as an authoritative reference for the exact same advertised product. This individual output must contain exactly one photograph.
 ${productContext}
+${color.name ? `REQUIRED SHOPIFY VARIANT COLOUR: ${color.name}. Generate this creative specifically for the ${color.name} variant. Match the Shopify colour accurately and do not render black or any other available colour instead.` : "Create a visually distinct campaign option while keeping the referenced product colour exact."}
 NEW CREATIVE: generate one photorealistic adult fashion model, one pose, one camera composition and one continuous environment. It must look newly photographed, never like a source image pasted onto a background. Create complete, context-appropriate styling including wardrobe, footwear and accessories; never show a barefoot model in a mall, street, road, office or gym unless explicitly requested. If the advertised product is footwear, the model must wear the exact referenced footwear. Show the exact complete advertised product clearly and naturally worn or carried, with the entire product inside the frame, unobstructed and with safe margin. Premium vertical Instagram 4:5 composition. Realistic anatomy, hands, feet, fabric drape, shadows and skin. Return exactly one single scene: never a grid, split screen, contact sheet, diptych, triptych or multi-panel collage. No added text, invented logos, watermark, border, duplicated person, duplicate product or competing product.`;
-    const result = await client.images.edit({ model, image: productReferences, prompt, size: "1024x1536", quality: "medium", n: 4 });
-    const images = (result.data || []).map(item => item.b64_json).filter((item): item is string => Boolean(item));
-    if (!images.length) throw new Error("No AI campaign images were returned.");
-    const imageUrls = await Promise.all(images.map(image => uploadGeneratedImage(membership.organization_id, image)));
-    return NextResponse.json({ imageUrl: imageUrls[0], imageUrls, model });
+      const result = await client.images.edit({ model, image: references, prompt, size: "1024x1536", quality: "medium", n: 1 });
+      const image = result.data?.[0]?.b64_json;
+      if (!image) throw new Error(`No AI campaign image was returned${color.name ? ` for ${color.name}` : ""}.`);
+      return { image, color: color.name };
+    }));
+    const imageUrls = await Promise.all(generated.map(item => uploadGeneratedImage(membership.organization_id, item.image)));
+    return NextResponse.json({ imageUrl: imageUrls[0], imageUrls, imageColors: generated.map(item => item.color), model });
   } catch (error) {
     return NextResponse.json({ error: error instanceof Error ? error.message : "Unable to generate the campaign images." }, { status: 400 });
   }

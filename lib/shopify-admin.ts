@@ -96,6 +96,7 @@ type ProductNode = {
   onlineStoreUrl: string | null;
   featuredImage: { url: string; altText: string | null } | null;
   images: { nodes: Array<{ url: string; altText: string | null }> };
+  options: Array<{ name: string; values: string[] }>;
   priceRangeV2: {
     minVariantPrice: { amount: string; currencyCode: string };
     maxVariantPrice: { amount: string; currencyCode: string };
@@ -109,6 +110,8 @@ type ProductNode = {
       price: string;
       compareAtPrice: string | null;
       inventoryQuantity: number | null;
+      image: { url: string } | null;
+      selectedOptions: Array<{ name: string; value: string }>;
     }>;
   };
 };
@@ -137,11 +140,14 @@ function toProductData(node: ProductNode): ProductData & {
     compareAtPrice: firstVariant?.compareAtPrice ? Number(firstVariant.compareAtPrice) : null,
     currency: min.currencyCode || "AED",
     images: images.length ? images : node.featuredImage?.url ? [node.featuredImage.url] : [],
+    options: node.options.map(option => ({ name: option.name, values: option.values })),
     variants: node.variants.nodes.map(v => ({
       id: v.id,
       title: v.title,
       price: Number(v.price || 0),
-      available: v.availableForSale
+      available: v.availableForSale,
+      image: v.image?.url,
+      selectedOptions: v.selectedOptions,
     }))
   };
 }
@@ -165,6 +171,7 @@ export async function listShopifyProducts(args?: {
           id title handle status vendor productType description descriptionHtml onlineStoreUrl
           featuredImage { url altText }
           images(first: 12) { nodes { url altText } }
+          options { name values }
           priceRangeV2 {
             minVariantPrice { amount currencyCode }
             maxVariantPrice { amount currencyCode }
@@ -172,6 +179,8 @@ export async function listShopifyProducts(args?: {
           variants(first: 50) {
             nodes {
               id title sku availableForSale price compareAtPrice inventoryQuantity
+              image { url }
+              selectedOptions { name value }
             }
           }
         }
