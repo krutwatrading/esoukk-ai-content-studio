@@ -7,6 +7,10 @@
 .eyebrow { font-size:11px; letter-spacing:.16em; font-weight:800; opacity:.55; }
 .connection { display:flex; align-items:center; gap:6px; margin:0; font-size:13px; opacity:.68; }
 .icon-action { border:1px solid var(--border); background:white; border-radius:999px; padding:10px 14px; display:flex; gap:7px; align-items:center; font-weight:800; }
+.catalogue-selector { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; width:min(460px,100%); margin-top:20px; padding:6px; border:1px solid var(--border); border-radius:999px; background:rgba(255,255,255,.78); }
+.catalogue-selector button { border:0; border-radius:999px; padding:11px 18px; background:transparent; color:var(--charcoal); font-weight:850; transition:background .18s ease,color .18s ease,transform .12s ease; }
+.catalogue-selector button.active { background:var(--charcoal); color:white; box-shadow:0 5px 15px rgba(24,24,24,.16); }
+.catalogue-selector button:active { transform:scale(.98); }
 .product-search { display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:10px; margin:20px 0; border:1px solid var(--border); background:white; border-radius:15px; padding:7px 8px 7px 14px; }
 .product-search input { border:0; outline:0; padding:10px 0; min-width:0; font:inherit; }
 .product-search button { border:0; border-radius:999px; padding:10px 17px; background:var(--charcoal); color:white; font-weight:800; }

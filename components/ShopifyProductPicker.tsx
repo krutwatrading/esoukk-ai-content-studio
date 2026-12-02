@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import type { ProductData } from "@/lib/types";
 import { Search, RefreshCw, PackageCheck, Check } from "lucide-react";
 
@@ -11,6 +11,16 @@ type ShopifyProduct = ProductData & {
   inventoryQuantity: number | null;
 };
 
+type Catalogue = "kavia" | "esoukk";
+
+function productCatalogue(product: ShopifyProduct): Catalogue {
+  const vendor = (product.vendor || "").trim().toLowerCase();
+  const url = product.url.toLowerCase();
+  if (vendor.includes("esoukk") || vendor.includes("e soukk")) return "esoukk";
+  if (vendor.includes("kavia")) return "kavia";
+  return url.includes("shopkavia.com") ? "kavia" : "esoukk";
+}
+
 export default function ShopifyProductPicker({
   onSelect, selectedHandle
 }: {
@@ -18,6 +28,7 @@ export default function ShopifyProductPicker({
   selectedHandle?: string;
 }) {
   const [products, setProducts] = useState<ShopifyProduct[]>([]);
+  const [catalogue, setCatalogue] = useState<Catalogue>("kavia");
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(false);
   const [connection, setConnection] = useState<string>("Checking Shopify...");
@@ -39,7 +50,7 @@ export default function ShopifyProductPicker({
     setLoading(true);
     setError("");
     try {
-      const params = new URLSearchParams({ first: "24" });
+      const params = new URLSearchParams({ first: "100" });
       if (search.trim()) params.set("q", `title:*${search.trim()}* OR sku:*${search.trim()}*`);
       const response = await fetch(`/api/shopify/products?${params}`, { cache: "no-store" });
       const data = await response.json();
@@ -60,6 +71,11 @@ export default function ShopifyProductPicker({
     return () => window.clearTimeout(startup);
   }, []);
 
+  const visibleProducts = useMemo(
+    () => products.filter((product) => productCatalogue(product) === catalogue),
+    [catalogue, products],
+  );
+
   return (
     <section className="panel shopify-picker">
       <div className="picker-heading">
@@ -70,6 +86,25 @@ export default function ShopifyProductPicker({
         </div>
         <button className="icon-action" onClick={() => loadProducts(query)} disabled={loading}>
           <RefreshCw size={17}/> Refresh
+        </button>
+      </div>
+
+      <div className="catalogue-selector" role="group" aria-label="Choose product catalogue">
+        <button
+          type="button"
+          className={catalogue === "kavia" ? "active" : ""}
+          aria-pressed={catalogue === "kavia"}
+          onClick={() => setCatalogue("kavia")}
+        >
+          KAVIA
+        </button>
+        <button
+          type="button"
+          className={catalogue === "esoukk" ? "active" : ""}
+          aria-pressed={catalogue === "esoukk"}
+          onClick={() => setCatalogue("esoukk")}
+        >
+          eSoukk
         </button>
       </div>
 
@@ -87,8 +122,10 @@ export default function ShopifyProductPicker({
       {loading && <div className="empty small">Loading products from Shopify…</div>}
 
       {!loading && (
+        <>
+        {visibleProducts.length === 0 && <div className="empty small">No {catalogue === "kavia" ? "KAVIA" : "eSoukk"} products match this search.</div>}
         <div className="shopify-grid">
-          {products.map((product) => (
+          {visibleProducts.map((product) => (
             <article className={`shopify-product ${selectedHandle === product.handle ? "selected" : ""}`} key={product.adminId}>
               <div className="product-image-wrap">
                 {product.images[0] ? <img src={product.images[0]} alt={product.title}/> : <div className="no-image">No image</div>}
@@ -105,6 +142,7 @@ export default function ShopifyProductPicker({
             </article>
           ))}
         </div>
+        </>
       )}
     </section>
   );
