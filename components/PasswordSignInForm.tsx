@@ -25,7 +25,12 @@ export default function PasswordSignInForm() {
       if (signInError) throw signInError;
       window.location.assign("/");
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Sign in failed. Please try again.");
+      const message = caught instanceof Error ? caught.message : "";
+      setError(
+        /failed to fetch|fetch failed|network/i.test(message)
+          ? "The secure workspace is temporarily unavailable or waking from idle. Wait one minute, then try again. Your password was not rejected."
+          : message || "Sign in failed. Please try again.",
+      );
       setLoading(false);
     }
   }

@@ -27,7 +27,7 @@ export async function updateSession(request: NextRequest) {
   try {
     const result = await Promise.race([
       supabase.auth.getUser(),
-      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Supabase session check timed out.")), 2500)),
+      new Promise<never>((_, reject) => setTimeout(() => reject(new Error("Supabase session check timed out.")), 10000)),
     ]);
     user = result.data.user;
   } catch {
@@ -35,7 +35,7 @@ export async function updateSession(request: NextRequest) {
     // consume Vercel's full middleware deadline and produce an opaque 504.
     if (isProtected) {
       const loginUrl = new URL("/login", request.url);
-      loginUrl.searchParams.set("reason", "session_timeout");
+      loginUrl.searchParams.set("reason", "session_unavailable");
       return NextResponse.redirect(loginUrl);
     }
     return response;
