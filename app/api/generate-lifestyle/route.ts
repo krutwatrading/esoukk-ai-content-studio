@@ -91,16 +91,20 @@ export async function POST(req: NextRequest) {
     if (!membership) return NextResponse.json({ error: "Workspace membership is required." }, { status: 403 });
 
     const body = await req.json();
-    const sourceUrl = String(body.productImage || "");
-    if (!sourceUrl) throw new Error("A Shopify product reference image is required.");
-    const productReference = await downloadImage(sourceUrl, "shopify-product-reference");
+    const sourceUrls: string[] = (Array.isArray(body.productImages) ? body.productImages : [body.productImage])
+      .map((value: unknown) => String(value))
+      .filter(Boolean)
+      .slice(0, 4);
+    if (!sourceUrls.length) throw new Error("A Shopify product reference image is required.");
+    const productReferences = await Promise.all(sourceUrls.map((url: string, index: number) => downloadImage(url, `shopify-product-reference-${index + 1}`)));
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const model = process.env.OPENAI_IMAGE_MODEL || "gpt-image-2";
     const direction = directions[body.style] || directions.luxury;
     const productContext = `Product: ${String(body.productTitle || "fashion product")}
 Verified description: ${String(body.productDescription || "").slice(0, 1200)}
 Creative direction: ${direction}.
-CRITICAL PRODUCT FIDELITY: preserve the product's recognizable colour, silhouette, construction, neckline, sleeves, pockets, closures, proportions, print and material appearance. Do not redesign it or add features not visible in the Shopify reference.`;
+AUTHORITATIVE PRODUCT LOCK: every supplied Shopify image shows the same advertised product and is factual reference, never loose inspiration. Reproduce that exact product identity without redesigning, beautifying, simplifying or substituting it.
+DO NOT CHANGE: colour or colour placement; print; silhouette; proportions; neckline; cups; straps; sleeves; seams; panels; pockets; closures; buttons; zips; hooks; hardware; trim; edges; material appearance; logo placement; or construction details. Do not add, remove, resize or relocate any product feature. Do not combine it with a similar product or create a new variant. The scene, model, pose and lighting may change; the advertised product must not.`;
 
     const existingImages = Array.isArray(body.existingImages) ? body.existingImages.map(String) : [];
     const corrections = String(body.corrections || "").trim();
@@ -111,10 +115,10 @@ CRITICAL PRODUCT FIDELITY: preserve the product's recognizable colour, silhouett
         const { index, instruction } = job;
         const candidate = await downloadImage(existingImages[index], `campaign-option-${index + 1}`);
         const prompt = `Revise campaign option ${index + 1} according to this specific creative-director instruction: ${instruction.slice(0, 1200)}
-The first supplied image is the existing campaign option to revise. The second is the authoritative Shopify product reference.
+The first supplied image is the existing campaign option to revise. Every remaining supplied image is an authoritative Shopify reference of the exact product.
 ${productContext}
-TARGETED REVISION: change what the creative-director instruction requests while preserving successful, non-conflicting aspects of the existing option. Make the scene logically complete: location, action, pose, full wardrobe, accessories, lighting and camera framing must all agree. A model in a mall, street, road, office or gym must wear suitable footwear unless barefoot styling is explicitly requested; beach or pool scenes may be barefoot. If the advertised product is footwear, the model must wear the exact referenced footwear and show it clearly. Show the complete advertised product with safe margin and no obstruction. Produce exactly one polished photorealistic vertical 4:5 campaign photograph in one continuous scene. Never create a grid, split screen, contact sheet, diptych, triptych or multi-panel collage unless the client explicitly requests that format. No text, logos, watermark or border.`;
-        const result = await client.images.edit({ model, image: [candidate, productReference], prompt, size: "1024x1536", quality: "medium", n: 1 });
+TARGETED REVISION: change what the creative-director instruction requests while preserving successful, non-conflicting aspects of the existing option. The product lock overrides any conflicting revision request. Make the scene logically complete: location, action, pose, full wardrobe, accessories, lighting and camera framing must all agree. A model in a mall, street, road, office or gym must wear suitable footwear unless barefoot styling is explicitly requested; beach or pool scenes may be barefoot. If the advertised product is footwear, the model must wear the exact referenced footwear and show it clearly. Show the complete advertised product with safe margin and no obstruction. Produce exactly one polished photorealistic vertical 4:5 campaign photograph in one continuous scene. Never create a grid, split screen, contact sheet, diptych, triptych or multi-panel collage unless the client explicitly requests that format. No added text, invented logo, watermark or border.`;
+        const result = await client.images.edit({ model, image: [candidate, ...productReferences], prompt, size: "1024x1536", quality: "medium", n: 1 });
         const image = result.data?.[0]?.b64_json;
         if (!image) throw new Error(`No revised image was returned for option ${index + 1}.`);
         return { index, imageUrl: await uploadGeneratedImage(membership.organization_id, image) };
@@ -122,10 +126,10 @@ TARGETED REVISION: change what the creative-director instruction requests while 
       return NextResponse.json({ replacements, revisionPlan, model });
     }
 
-    const prompt = `Create one premium ecommerce campaign photograph using the supplied image only as the product reference. This API request will return multiple separate outputs, so this individual output must contain exactly one photograph.
+    const prompt = `Create one premium ecommerce campaign photograph. Use every supplied Shopify image only as an authoritative reference for the exact same advertised product. This API request will return multiple separate outputs, so this individual output must contain exactly one photograph.
 ${productContext}
-NEW CREATIVE: generate one photorealistic adult fashion model, one pose, one camera composition and one continuous environment. It must look newly photographed, never like the source pasted onto a background. Create complete, context-appropriate styling including wardrobe, footwear and accessories; never show a barefoot model in a mall, street, road, office or gym unless explicitly requested. If the advertised product is footwear, the model must wear the exact referenced footwear. Show the complete advertised product clearly and naturally worn or carried, with the entire product inside the frame and safe margin around it. Premium vertical Instagram 4:5 composition. Realistic anatomy, hands, feet, fabric drape, shadows and skin. Return exactly one single scene: never a grid, split screen, contact sheet, diptych, triptych or multi-panel collage. No text, logos, watermark, border, duplicated person or extra product.`;
-    const result = await client.images.edit({ model, image: productReference, prompt, size: "1024x1536", quality: "medium", n: 4 });
+NEW CREATIVE: generate one photorealistic adult fashion model, one pose, one camera composition and one continuous environment. It must look newly photographed, never like a source image pasted onto a background. Create complete, context-appropriate styling including wardrobe, footwear and accessories; never show a barefoot model in a mall, street, road, office or gym unless explicitly requested. If the advertised product is footwear, the model must wear the exact referenced footwear. Show the exact complete advertised product clearly and naturally worn or carried, with the entire product inside the frame, unobstructed and with safe margin. Premium vertical Instagram 4:5 composition. Realistic anatomy, hands, feet, fabric drape, shadows and skin. Return exactly one single scene: never a grid, split screen, contact sheet, diptych, triptych or multi-panel collage. No added text, invented logos, watermark, border, duplicated person, duplicate product or competing product.`;
+    const result = await client.images.edit({ model, image: productReferences, prompt, size: "1024x1536", quality: "medium", n: 4 });
     const images = (result.data || []).map(item => item.b64_json).filter((item): item is string => Boolean(item));
     if (!images.length) throw new Error("No AI campaign images were returned.");
     const imageUrls = await Promise.all(images.map(image => uploadGeneratedImage(membership.organization_id, image)));

@@ -44,7 +44,7 @@ type Props = {
   height: number;
   product: ProductData;
   campaign: CampaignCopy;
-  background?: string;
+  background: string;
   style: VisualStyle;
   onSelectForPublishing?: (dataUrl: string) => void;
   publishingLabel?: string;
@@ -66,22 +66,12 @@ export default function CreativeCanvas({ label, width, height, product, campaign
       const panelTop = height * (height / width <= 1.12 ? .50 : .62);
       context.fillStyle = theme.bg;
       context.fillRect(0, 0, width, height);
-      const visual = await loadImage(background || product.images[0] || "");
+      const visual = await loadImage(background);
       if (visual.naturalWidth) {
-        if (background) {
-          const imageAreaHeight = panelTop;
-          const scale = Math.min(width * .96 / visual.naturalWidth, imageAreaHeight * .96 / visual.naturalHeight);
-          const drawWidth = visual.naturalWidth * scale, drawHeight = visual.naturalHeight * scale;
-          context.drawImage(visual, (width - drawWidth) / 2, (imageAreaHeight - drawHeight) / 2, drawWidth, drawHeight);
-        } else {
-          const imageAreaHeight = panelTop * .92;
-          const scale = Math.min(width * .82 / visual.naturalWidth, imageAreaHeight / visual.naturalHeight);
-          const drawWidth = visual.naturalWidth * scale, drawHeight = visual.naturalHeight * scale;
-          context.shadowColor = "rgba(10,10,10,.2)";
-          context.shadowBlur = 28;
-          context.drawImage(visual, (width - drawWidth) / 2, height * .035 + (imageAreaHeight - drawHeight) / 2, drawWidth, drawHeight);
-          context.shadowBlur = 0;
-        }
+        const imageAreaHeight = panelTop;
+        const scale = Math.min(width * .96 / visual.naturalWidth, imageAreaHeight * .96 / visual.naturalHeight);
+        const drawWidth = visual.naturalWidth * scale, drawHeight = visual.naturalHeight * scale;
+        context.drawImage(visual, (width - drawWidth) / 2, (imageAreaHeight - drawHeight) / 2, drawWidth, drawHeight);
       }
 
       context.fillStyle = theme.panel;
@@ -146,5 +136,5 @@ export default function CreativeCanvas({ label, width, height, product, campaign
   };
   const select = () => { if (ref.current && onSelectForPublishing) onSelectForPublishing(ref.current.toDataURL("image/png")); };
 
-  return <div className="creative-card"><canvas ref={ref}/><div className="creative-tools"><strong>{label} · {style.replace("-", " ")} · {width}×{height}</strong><div><a className="creative-cta-preview" href={product.url} target="_blank" rel="noreferrer">{campaign.cta} ↗</a>{onSelectForPublishing&&<button type="button" className="select-publish-creative" onClick={select}>{publishingLabel||"Use for Publishing"}</button>}<button type="button" onClick={download}>Download PNG</button></div></div><small className="canvas-note">{background ? "Complete AI campaign photograph fitted without cropping. Verify product fidelity before approval." : "Original Shopify image shown. Generate a new AI campaign image for a new scene."}</small></div>;
+  return <div className="creative-card"><canvas ref={ref}/><div className="creative-tools"><strong>{label} · {style.replace("-", " ")} · {width}×{height}</strong><div><a className="creative-cta-preview" href={product.url} target="_blank" rel="noreferrer">{campaign.cta} ↗</a>{onSelectForPublishing&&<button type="button" className="select-publish-creative" onClick={select}>{publishingLabel||"Use for Publishing"}</button>}<button type="button" onClick={download}>Download PNG</button></div></div><small className="canvas-note">Approved AI-generated product photograph. The Shopify image was used only as the authoritative product reference.</small></div>;
 }

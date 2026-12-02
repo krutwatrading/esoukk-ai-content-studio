@@ -32,7 +32,8 @@ export default function WhatsAppApprovalPanel({product,campaign,publishImage}:{p
   async function saveDraft(){
     setState("saving");setMessage("");
     try{
-      let imageUrl=publishImage||product.images[0];
+      if(!publishImage)throw new Error("Select an approved AI-generated WhatsApp creative first.");
+      let imageUrl=publishImage;
       if(publishImage?.startsWith("data:")){
         const response=await fetch("/api/meta/assets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dataUrl:publishImage})}),asset=await response.json();
         if(!response.ok)throw new Error(asset.error);imageUrl=asset.url;
@@ -56,10 +57,10 @@ export default function WhatsAppApprovalPanel({product,campaign,publishImage}:{p
     }catch(error){setState("approved");setMessage(error instanceof Error?error.message:"Unable to schedule WhatsApp campaign.")}
   }
 
-  const preview=publishImage||product.images[0];
+  const preview=publishImage;
   return <section className="publishing-approval whatsapp-approval">
     <div className="publishing-title"><div><span>WHATSAPP MARKETING APPROVAL</span><h3>Review the template campaign</h3><small>{publishImage?"Designed WhatsApp creative selected":"Select “Use for WhatsApp” under the WhatsApp creative"}</small></div><strong className={`publishing-state ${state}`}>{state==="review"?"READY FOR REVIEW":state.toUpperCase()}</strong></div>
-    <div className="publishing-preview"><img src={preview} alt={product.title}/><div className="whatsapp-template-fields">
+    <div className="publishing-preview">{preview?<img src={preview} alt={product.title}/>:<div className="publishing-image-required">Select an AI WhatsApp creative in the Creatives tab</div>}<div className="whatsapp-template-fields">
       <label>APPROVED META TEMPLATE NAME<input value={templateName} onChange={event=>setTemplateName(event.target.value)} disabled={state!=="editing"}/></label>
       <label>TEMPLATE LANGUAGE<input value={language} onChange={event=>setLanguage(event.target.value)} disabled={state!=="editing"}/></label>
       <label>MESSAGE PREVIEW<textarea value={body} onChange={event=>setBody(event.target.value)} disabled={state!=="editing"}/></label>
