@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { productBrandLabel } from "@/lib/product-brand";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -45,8 +46,10 @@ export async function POST(request: NextRequest) {
     const price = Number(product.price) > 0 ? `${String(product.currency || "AED")} ${Number(product.price).toFixed(2)}` : "";
     const compareAt = Number(product.compareAtPrice) > Number(product.price) ? `${String(product.currency || "AED")} ${Number(product.compareAtPrice).toFixed(2)}` : "";
     const availableVariants = Array.isArray(product.variants) ? product.variants.filter((variant: { available?: boolean }) => variant.available).map((variant: { title?: string }) => variant.title).filter(Boolean).slice(0, 8) : [];
+    const brand = productBrandLabel(product);
     const promptText = [
       "25-second vertical 9:16 direct-response product ad for Instagram Reels and TikTok with synchronized native audio.",
+      `This is exclusively a ${brand} campaign. Use only the ${brand} brand name; never mention or display the other store brand.`,
       `Use this spoken narration naturally within 25 seconds: ${script.slice(0, 500)}.`,
       `End with the spoken CTA: ${String(campaign.cta || "Shop now")}.`,
       "Pacing: 0-3s scroll-stopping product hook; 3-8s aspirational use context; 8-15s dynamic verified-detail close-ups; 15-21s believable lifestyle desire; 21-25s clean hero reveal and CTA.",

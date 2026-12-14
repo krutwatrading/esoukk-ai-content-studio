@@ -2,6 +2,7 @@
 
 import { useEffect, useRef } from "react";
 import type { CampaignCopy, ProductData, VisualStyle } from "@/lib/types";
+import { productBrand } from "@/lib/product-brand";
 
 const themes: Record<VisualStyle, { bg: string; panel: string; text: string; accent: string }> = {
   luxury: { bg: "#ddc9a6", panel: "#f6efe5", text: "#181818", accent: "#a77b35" },
@@ -80,13 +81,20 @@ export default function CreativeCanvas({ label, width, height, product, campaign
       const rtl = isArabic(campaign.headline + campaign.subheadline), textX = rtl ? width - padding : padding;
       context.direction = rtl ? "rtl" : "ltr";
       context.textAlign = rtl ? "right" : "left";
-      const logo = await loadImage("/brand/kavia-logo.png");
+      const brand = productBrand(product);
+      const logo = brand === "kavia" ? await loadImage("/brand/kavia-logo.png") : null;
       let logoBottom = panelTop + padding * .45;
-      if (logo.naturalWidth) {
+      if (logo?.naturalWidth) {
         const logoWidth = width * .25, logoHeight = logoWidth * logo.naturalHeight / logo.naturalWidth;
         const logoY = panelTop + padding * .28;
         context.drawImage(logo, rtl ? width - padding - logoWidth : padding, logoY, logoWidth, logoHeight);
         logoBottom = logoY + logoHeight;
+      } else {
+        const logoY = panelTop + padding * .82;
+        context.fillStyle = theme.text;
+        context.font = `700 ${width * .045}px Georgia`;
+        context.fillText("eSoukk", textX, logoY);
+        logoBottom = logoY;
       }
       const buttonHeight = width * .075, buttonWidth = width * .31;
       const buttonY = height - padding - buttonHeight;

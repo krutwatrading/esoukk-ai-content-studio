@@ -3,6 +3,7 @@ import OpenAI from "openai";
 import { openAITextModel } from "@/lib/openai-models";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { productBrandLabel } from "@/lib/product-brand";
 
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -16,12 +17,13 @@ export async function POST(request: NextRequest) {
   if (!process.env.OPENAI_API_KEY) return NextResponse.json({ error: "OPENAI_API_KEY is required." }, { status: 503 });
   try {
     const body = await request.json();
-    const product = body.product || {}, campaign = body.campaign || {};
+    const product = body.product || {}, campaign = body.campaign || {}, brand = productBrandLabel(product);
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const response = await client.responses.create({
       model: openAITextModel(),
       input: `Act as a senior direct-response creative strategist for Instagram Reels and TikTok commerce ads. Create exactly four distinct, high-converting voiceover scripts for a 25-second vertical product video. Infer the most relevant non-sensitive customer context from the verified product category, description and campaign positioning. Each script must use this conversion sequence: an immediate spoken hook, a relatable desire or friction, the product as the credible answer, two or three verified product/value details, and one clear CTA. Use short, energetic, natural spoken sentences with pattern interrupts; write exactly 48-55 words so normal narration fits comfortably inside 25 seconds. Use price or a verified offer when supplied and commercially useful. Do not invent materials, benefits, discounts, delivery, scarcity, popularity, testimonials or performance claims. Do not describe camera shots. Give the four approaches these exact names: Product Reveal, Problem to Desire, Lifestyle Story, Direct Response. Make every approach materially different and make Direct Response the strongest performance-ad option. The final sentence must use the supplied CTA naturally. Return valid JSON only as {"scripts":[{"name":"...","hook":"...","script":"..."}]}.
 
+Brand rule: this is exclusively a ${brand} campaign. Use only the ${brand} brand name and never mention the other store brand.
 Product: ${JSON.stringify({ title: product.title, vendor: product.vendor, productType: product.productType, description: product.description, price: product.price, compareAtPrice: product.compareAtPrice, currency: product.currency, availableVariants: Array.isArray(product.variants) ? product.variants.filter((variant:{available?:boolean})=>variant.available).map((variant:{title?:string})=>variant.title).slice(0,8) : [], url: product.url })}
 Campaign: ${JSON.stringify({ headline: campaign.headline, subheadline: campaign.subheadline, angle: campaign.campaignAngle, cta: campaign.cta, offer: campaign.offer, reelHook: campaign.reelHook })}`,
     });
