@@ -1,4 +1,5 @@
 import OpenAI from "openai";
+import {openAITextModel} from "./openai-models";
 import { brand } from "./brand";
 import type { CampaignCopy, CampaignRequest } from "./types";
 
@@ -27,7 +28,7 @@ export async function generateCampaign(r:CampaignRequest):Promise<CampaignCopy>{
   const base=fallback(r);
   if(!process.env.OPENAI_API_KEY)return base;
   const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY});
-  const response=await client.responses.create({model:process.env.OPENAI_TEXT_MODEL||"gpt-5-mini",input:`You are the senior social commerce strategist for a UAE ecommerce brand. Create one coordinated campaign, but write genuinely distinct native copy for every platform. Do not reuse the same opening sentence, paragraph structure, CTA, or hashtag block across platforms.
+  const response=await client.responses.create({model:openAITextModel(),input:`You are the senior social commerce strategist for a UAE ecommerce brand. Create one coordinated campaign, but write genuinely distinct native copy for every platform. Do not reuse the same opening sentence, paragraph structure, CTA, or hashtag block across platforms.
 
 Platform rules:
 - Instagram: aspirational visual storytelling, short paragraphs, tasteful emojis, 5-8 discovery hashtags.

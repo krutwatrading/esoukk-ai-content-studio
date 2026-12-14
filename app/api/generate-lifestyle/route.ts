@@ -4,6 +4,7 @@ import OpenAI, { toFile } from "openai";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
+import { openAITextModel } from "@/lib/openai-models";
 
 const directions: Record<string, string> = {
   luxury: "luxury UAE fashion editorial in refined architecture, warm champagne light",
@@ -44,7 +45,7 @@ type ColorVariant = { name: string; referenceImage?: string };
 
 async function planRevisions(client: OpenAI, brief: string, imageTotal: number, selectedIndex: number): Promise<RevisionJob[]> {
   const response = await client.responses.create({
-    model: process.env.OPENAI_TEXT_MODEL || "gpt-5-mini",
+    model: openAITextModel(),
     input: `You are an expert creative director converting a client's natural-language revision brief into image-editing jobs.
 There are ${imageTotal} existing image options, numbered 1 to ${imageTotal}. The currently selected image is ${selectedIndex + 1}.
 Client brief: ${brief.slice(0, 1600)}
