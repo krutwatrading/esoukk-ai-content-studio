@@ -28,7 +28,8 @@ export async function generateCampaign(r:CampaignRequest):Promise<CampaignCopy>{
   const base=fallback(r);
   if(!process.env.OPENAI_API_KEY)return base;
   const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY});
-  const response=await client.responses.create({model:openAITextModel(),input:`You are the senior social commerce strategist for a UAE ecommerce brand. Create one coordinated campaign, but write genuinely distinct native copy for every platform. Do not reuse the same opening sentence, paragraph structure, CTA, or hashtag block across platforms.
+  try {
+    const response=await client.responses.create({model:openAITextModel(),input:`You are the senior social commerce strategist for a UAE ecommerce brand. Create one coordinated campaign, but write genuinely distinct native copy for every platform. Do not reuse the same opening sentence, paragraph structure, CTA, or hashtag block across platforms.
 
 Platform rules:
 - Instagram: aspirational visual storytelling, short paragraphs, tasteful emojis, 5-8 discovery hashtags.
@@ -48,6 +49,17 @@ Use only supplied product facts. Never invent fabric, origin, sustainability, me
 Brand profile: ${JSON.stringify(r.brandProfile||{storeName:brand.storeName,voice:brand.voice})}
 Campaign settings: ${JSON.stringify({goal:r.goal,language:r.language,style:r.style,offer:r.offer||null,audience:r.audience})}
 Product: ${JSON.stringify(r.product)}`});
-  const generated=JSON.parse(response.output_text) as Partial<CampaignCopy>;
-  return {...base,...generated,hashtags:generated.instagramHashtags||base.instagramHashtags};
+    const generated=JSON.parse(response.output_text) as Partial<CampaignCopy>;
+    return {...base,...generated,hashtags:generated.instagramHashtags||base.instagramHashtags};
+  } catch (error) {
+    console.warn("OpenAI campaign generation unavailable; using built-in campaign copy.", error);
+    return {
+      ...base,
+      complianceNotes: [
+        "Built-in campaign copy was used because paid AI generation was unavailable.",
+        "Each platform uses a different hook, structure, length and hashtag strategy.",
+        "Verify product and promotional claims before publishing."
+      ]
+    };
+  }
 }
