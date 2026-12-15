@@ -30,7 +30,7 @@ export function generateCreativePlan(brief: CreativeBrief): CreativePlan {
     `Stop scrolling—this ${name} is made for the look you keep saving.`,
     `The easiest way to upgrade your outfit in seconds.`,
     `UAE shoppers: this is the piece your wardrobe was missing.`,
-    offer ? `${offer}—but only while stock lasts.` : `Premium look. Effortless styling. Everyday value.`,
+    offer ? `${offer}—subject to current availability.` : `Clear product details. Easy styling. Current value.`,
     `POV: you finally found the piece that works with everything.`,
     `Three reasons this ${name} deserves a place in your wardrobe.`,
     `This is what affordable luxury should look like.`,
@@ -73,7 +73,7 @@ export function generateCreativePlan(brief: CreativeBrief): CreativePlan {
       time: "2–6s",
       visual: "Close-up of material, construction and strongest visible detail.",
       overlay: "Premium detail. Everyday versatility.",
-      voiceover: `Meet the ${name}—designed to elevate your everyday look.`
+      voiceover: `${name} is now available—see how it fits into an everyday look.`
     },
     {
       time: "6–11s",

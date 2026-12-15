@@ -86,10 +86,10 @@ export default function ContentStudio({initialBrandProfile}:{initialBrandProfile
     if(!revision||!product||!campaign)return text;
     const offerLine=offer.trim()?`\n\n${offer.trim()}`:"";
     const variants:Record<string,string[]>={
-      Instagram:[`Your next style discovery is here. ✨\n\nMeet ${product.title}. ${campaign.subheadline}${offerLine}\n\n${campaign.cta} at ${selectedBrand}.\n\n${campaign.instagramHashtags.join(" ")}`,`New mood. New favourite. ✨\n\n${product.title} has arrived at ${selectedBrand}. Explore the details, available options and current price.${offerLine}\n\n${campaign.cta}.\n\n${campaign.instagramHashtags.join(" ")}`],
+      Instagram:[`${product.title} is now available. ✨\n\n${campaign.subheadline}${offerLine}\n\n${campaign.cta} at ${selectedBrand}.\n\n${campaign.instagramHashtags.join(" ")}`,`${product.title}, available from ${selectedBrand}. View the details, options and current price.${offerLine}\n\n${campaign.cta}.\n\n${campaign.instagramHashtags.join(" ")}`],
       Facebook:[`Now available from ${selectedBrand}: ${product.title}. Explore its verified details, available options and current price.${offerLine}\n\n${campaign.cta}.\n\n${campaign.facebookHashtags.join(" ")}`],
       "Instagram Story":[`Frame 1\nNEW AT ${selectedBrand.toUpperCase()}\n${product.title}\n\nFrame 2\nEXPLORE THE DETAILS\nSee available options\n\nFrame 3\n${campaign.cta.toUpperCase()}\nAvailable now`],
-      Pinterest:[`${product.title} | ${selectedBrand} Style Edit\n\nSave this product for later and explore verified details, available options and current pricing at ${selectedBrand}.\n\n${campaign.pinterestHashtags.join(" ")}`],
+      Pinterest:[`${product.title} | ${selectedBrand} Style Selection\n\nSave this product for later and view verified details, available options and current pricing at ${selectedBrand}.\n\n${campaign.pinterestHashtags.join(" ")}`],
       "X (Twitter)":[`${product.title} is now available at ${selectedBrand}. Explore the details and current options → ${product.url}`],
       LinkedIn:[`${selectedBrand} presents ${product.title}: a new product launch supported by clear positioning, channel-specific creative and a consistent customer journey.`],
       TikTok:[`Wait—take a closer look at ${product.title}. ✨ Now available from ${selectedBrand}. ${campaign.cta}.\n\n${campaign.tiktokHashtags.join(" ")}`],

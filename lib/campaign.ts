@@ -2,6 +2,7 @@ import OpenAI from "openai";
 import {openAITextModel} from "./openai-models";
 import { brand } from "./brand";
 import type { CampaignCopy, CampaignRequest } from "./types";
+import { naturalCampaign } from "./copy-language";
 
 const fallback = (r: CampaignRequest): CampaignCopy => {
   const name=r.product.title, offer=r.offer?.trim(), store=r.brandProfile?.storeName||brand.storeName, storeKey=store.toLowerCase()==="kavia"?"kavia":"esoukk";
@@ -25,13 +26,14 @@ const fallback = (r: CampaignRequest): CampaignCopy => {
 };
 
 export async function generateCampaign(r:CampaignRequest):Promise<CampaignCopy>{
-  const base=fallback(r);
+  const base=naturalCampaign(fallback(r));
   if(!process.env.OPENAI_API_KEY)return base;
   const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY});
   try {
     const response=await client.responses.create({model:openAITextModel(),input:`You are the senior social commerce strategist for a UAE ecommerce brand. Create one coordinated campaign, but write genuinely distinct native copy for every platform. Do not reuse the same opening sentence, paragraph structure, CTA, or hashtag block across platforms.
 
 Platform rules:
+- Natural-language rule: never use formulaic AI-copy words or openings such as "meet", "the edit", "curated edit", "introducing", "discover", "elevate your", "effortless", "step into", "unlock", "embrace", "redefine", "timeless", "must-have", "game-changer", "perfect blend", "new favourite", or "just landed". Write specific, direct retail language instead.
 - Instagram: aspirational visual storytelling, short paragraphs, tasteful emojis, 5-8 discovery hashtags.
 - Facebook: benefit-led and conversational, more context, direct link-friendly CTA, 1-3 hashtags.
 - Instagram Story: exactly 3 concise frames, each suitable for on-image text, final frame has CTA.
@@ -50,7 +52,7 @@ Brand profile: ${JSON.stringify(r.brandProfile||{storeName:brand.storeName,voice
 Campaign settings: ${JSON.stringify({goal:r.goal,language:r.language,style:r.style,offer:r.offer||null,audience:r.audience})}
 Product: ${JSON.stringify(r.product)}`});
     const generated=JSON.parse(response.output_text) as Partial<CampaignCopy>;
-    return {...base,...generated,hashtags:generated.instagramHashtags||base.instagramHashtags};
+    return naturalCampaign({...base,...generated,hashtags:generated.instagramHashtags||base.instagramHashtags});
   } catch (error) {
     console.warn("OpenAI campaign generation unavailable; using built-in campaign copy.", error);
     return {
