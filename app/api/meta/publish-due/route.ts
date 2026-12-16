@@ -3,6 +3,8 @@ import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { decryptToken } from "@/lib/token-crypto";
 
+export const maxDuration = 60;
+
 type Context = { organizationId?: string; actorId?: string };
 const wait=(milliseconds:number)=>new Promise(resolve=>setTimeout(resolve,milliseconds));
 async function authorize(request: NextRequest): Promise<Context | null> {
@@ -33,7 +35,7 @@ async function run(request: NextRequest) {
       if (!approval) throw new Error("No recorded approval was found.");
       const { data: variation } = await admin.from("campaign_variations").select("content,platform").eq("id",approval.variation_id).single();
       const requestedPlatform=String(campaign.settings?.platform||variation?.platform||"instagram");
-      const platform=["whatsapp","facebook","pinterest"].includes(requestedPlatform)?requestedPlatform:"instagram";
+      const platform=["whatsapp","facebook","tiktok","pinterest"].includes(requestedPlatform)?requestedPlatform:"instagram";
       const { data: connection } = await admin.from("social_connections").select("provider_account_id,encrypted_access_token").eq("organization_id",campaign.organization_id).eq("provider",platform).eq("status","active").limit(1).single();
       if(platform==="whatsapp"){
         const templateName=String(variation?.content?.template_name||""),language=String(variation?.content?.template_language||"en"),imageUrl=String(variation?.content?.image_url||campaign.settings?.image_url||"");
@@ -59,9 +61,24 @@ async function run(request: NextRequest) {
         results.push({campaignId:campaign.id,status,error:errorMessage||undefined});
         continue;
       }
-      const caption=String(variation?.content?.caption||""),imageUrl=String(variation?.content?.image_url||campaign.settings?.image_url||"");
-      if(!caption||!imageUrl||!connection)throw new Error(`Approved content, public image or ${platform === "facebook" ? "Facebook" : platform === "pinterest" ? "Pinterest" : "Instagram"} connection is missing.`);
-      const accessToken=decryptToken(connection.encrypted_access_token),accountId=connection.provider_account_id;
+      const caption=String(variation?.content?.caption||""),mediaType=String(variation?.content?.media_type||campaign.settings?.media_type||"image"),imageUrl=String(variation?.content?.image_url||campaign.settings?.image_url||""),videoUrl=String(variation?.content?.video_url||campaign.settings?.video_url||""),assetUrl=mediaType==="video"?videoUrl:imageUrl;
+      if(!caption||!assetUrl||!connection)throw new Error(`Approved content, public ${mediaType} or ${platform === "facebook" ? "Facebook" : platform === "tiktok" ? "TikTok" : platform === "pinterest" ? "Pinterest" : "Instagram"} connection is missing.`);
+      const decryptedToken=decryptToken(connection.encrypted_access_token),accountId=connection.provider_account_id;
+      if(platform==="tiktok"){
+        if(mediaType!=="video")throw new Error("TikTok Direct Post requires an approved video.");
+        let accessToken="";try{accessToken=String(JSON.parse(decryptedToken).accessToken||"")}catch{accessToken=decryptedToken}
+        if(!accessToken)throw new Error("TikTok access token is missing. Reconnect TikTok with video publishing permission.");
+        const privacyLevel=String(variation?.content?.privacy_level||campaign.settings?.privacy_level||"SELF_ONLY");
+        const initResponse=await fetch("https://open.tiktokapis.com/v2/post/publish/video/init/",{method:"POST",headers:{Authorization:`Bearer ${accessToken}`,"Content-Type":"application/json; charset=UTF-8"},body:JSON.stringify({post_info:{title:caption.slice(0,2200),privacy_level:privacyLevel,disable_duet:false,disable_comment:false,disable_stitch:false,video_cover_timestamp_ms:1000,brand_organic_toggle:true,is_aigc:true},source_info:{source:"PULL_FROM_URL",video_url:videoUrl}})}),init=await initResponse.json(),publishId=String(init.data?.publish_id||"");
+        if(!initResponse.ok||!publishId||init.error?.code!=="ok")throw new Error(init.error?.message||"TikTok video publishing could not start.");
+        let finalStatus="PROCESSING_UPLOAD";
+        for(let attempt=0;attempt<15;attempt++){await wait(2000);const statusResponse=await fetch("https://open.tiktokapis.com/v2/post/publish/status/fetch/",{method:"POST",headers:{Authorization:`Bearer ${accessToken}`,"Content-Type":"application/json; charset=UTF-8"},body:JSON.stringify({publish_id:publishId})}),status=await statusResponse.json();if(!statusResponse.ok||status.error?.code!=="ok")throw new Error(status.error?.message||"TikTok post status could not be checked.");finalStatus=String(status.data?.status||finalStatus);if(finalStatus==="PUBLISH_COMPLETE")break;if(finalStatus==="FAILED")throw new Error(String(status.data?.fail_reason||"TikTok rejected the video post."))}
+        const completed=finalStatus==="PUBLISH_COMPLETE",status=completed?"published":"publishing",note=completed?null:`TikTok accepted the video and is still processing it (${finalStatus}).`;
+        await admin.from("campaigns").update({status,published_at:completed?new Date().toISOString():null,external_post_id:publishId,external_post_url:null,publishing_error:note}).eq("id",campaign.id);
+        await admin.from("audit_logs").insert({organization_id:campaign.organization_id,actor_id:context.actorId||null,action:completed?"tiktok.published":"tiktok.submitted",object_type:"campaign",object_id:campaign.id,metadata:{publish_id:publishId,status:finalStatus,privacy_level:privacyLevel,ai_generated:true}});
+        results.push({campaignId:campaign.id,status,error:note||undefined});continue;
+      }
+      const accessToken=decryptedToken;
       if(platform==="pinterest"){
         const boardId=String(process.env.PINTEREST_BOARD_ID||"").trim(),title=String(variation?.content?.title||campaign.name),description=String(variation?.content?.description||caption),link=String(variation?.content?.product_url||"");
         if(!boardId)throw new Error("PINTEREST_BOARD_ID is not configured.");
@@ -75,7 +92,8 @@ async function run(request: NextRequest) {
         continue;
       }
       if(platform==="facebook"){
-        const publishResponse=await fetch(`https://graph.facebook.com/v25.0/${encodeURIComponent(accountId)}/photos`,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({url:imageUrl,message:caption,published:"true",access_token:accessToken})});
+        const endpoint=mediaType==="video"?"videos":"photos",parameters:Record<string,string>=mediaType==="video"?{file_url:videoUrl,description:caption,published:"true",access_token:accessToken}:{url:imageUrl,message:caption,published:"true",access_token:accessToken};
+        const publishResponse=await fetch(`https://graph.facebook.com/v25.0/${encodeURIComponent(accountId)}/${endpoint}`,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(parameters)});
         const published=await publishResponse.json();
         if(!publishResponse.ok||(!published.post_id&&!published.id))throw new Error(published.error?.message||"Facebook publishing failed.");
         const postId=String(published.post_id||published.id),postUrl=`https://www.facebook.com/${postId}`;
@@ -84,17 +102,18 @@ async function run(request: NextRequest) {
         results.push({campaignId:campaign.id,status:"published",postUrl});
         continue;
       }
-      const createResponse=await fetch(`https://graph.instagram.com/v25.0/${accountId}/media`,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({image_url:imageUrl,caption,access_token:accessToken})});
+      const instagramParameters:Record<string,string>=mediaType==="video"?{media_type:"REELS",video_url:videoUrl,caption,share_to_feed:"true",access_token:accessToken}:{image_url:imageUrl,caption,access_token:accessToken};
+      const createResponse=await fetch(`https://graph.instagram.com/v25.0/${accountId}/media`,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams(instagramParameters)});
       const container=await createResponse.json();if(!createResponse.ok||!container.id)throw new Error(container.error?.message||"Instagram media container creation failed.");
       let ready=false;
-      for(let attempt=0;attempt<12;attempt++){
+      for(let attempt=0;attempt<(mediaType==="video"?25:12);attempt++){
         const statusResponse=await fetch(`https://graph.instagram.com/v25.0/${container.id}?fields=status_code,status&access_token=${encodeURIComponent(accessToken)}`),statusData=await statusResponse.json();
         if(!statusResponse.ok)throw new Error(statusData.error?.message||"Instagram media processing status could not be checked.");
         if(statusData.status_code==="FINISHED"){ready=true;break}
         if(statusData.status_code==="ERROR"||statusData.status_code==="EXPIRED")throw new Error(statusData.status||`Instagram media processing ${String(statusData.status_code).toLowerCase()}.`);
-        await wait(1500);
+        await wait(mediaType==="video"?2000:1500);
       }
-      if(!ready)throw new Error("Instagram is still processing this image. Use Retry publishing in a moment.");
+      if(!ready)throw new Error(`Instagram is still processing this ${mediaType}. Use Retry publishing in a moment.`);
       const publishResponse=await fetch(`https://graph.instagram.com/v25.0/${accountId}/media_publish`,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({creation_id:container.id,access_token:accessToken})});
       const published=await publishResponse.json();if(!publishResponse.ok||!published.id)throw new Error(published.error?.message||"Instagram publishing failed.");
       const permalinkResponse=await fetch(`https://graph.instagram.com/v25.0/${published.id}?fields=permalink&access_token=${encodeURIComponent(accessToken)}`),permalinkData=await permalinkResponse.json(),postUrl=permalinkData.permalink||null;

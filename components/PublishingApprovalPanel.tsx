@@ -1,104 +1,22 @@
 "use client";
-
-import { useState } from "react";
-import { CalendarClock, CheckCircle2, Save } from "lucide-react";
-import type { CampaignCopy, ProductData } from "@/lib/types";
-
-type Draft = { id: string; variationId: string };
-type Platform = "instagram" | "facebook" | "pinterest";
-type State = "editing" | "saving" | "review" | "approving" | "approved" | "scheduling" | "scheduled";
-
-export default function PublishingApprovalPanel({ product, campaign, publishImage }: { product: ProductData; campaign: CampaignCopy; publishImage?: string }) {
-  const captions: Record<Platform, string> = {
-    instagram: `${campaign.instagramCaption}\n\n${campaign.instagramHashtags.join(" ")}`,
-    facebook: `${campaign.facebookCaption}\n\n${campaign.facebookHashtags.join(" ")}`,
-    pinterest: `${campaign.pinterestDescription}\n\n${campaign.pinterestHashtags.join(" ")}`,
-  };
-  const [platform, setPlatform] = useState<Platform>("instagram");
-  const [caption, setCaption] = useState(captions.instagram);
-  const [title, setTitle] = useState(campaign.pinterestTitle);
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [scheduledFor, setScheduledFor] = useState("");
-  const [state, setState] = useState<State>("editing");
-  const [message, setMessage] = useState("");
-  const label = platform === "facebook" ? "Facebook" : platform === "pinterest" ? "Pinterest" : "Instagram";
-
-  async function call(method: "POST" | "PATCH", body: unknown) {
-    const response = await fetch("/api/meta/campaigns", { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    const data = await response.json();
-    if (!response.ok) throw new Error(data.error || "Publishing action failed.");
-    return data;
-  }
-
-  function choosePlatform(next: Platform) {
-    setPlatform(next);
-    setCaption(captions[next]);
-    setMessage("");
-  }
-
-  async function saveDraft() {
-    if (!publishImage) {
-      setMessage("Select an approved AI-generated creative before saving a publishing draft.");
-      return;
-    }
-    setState("saving");
-    setMessage("");
-    try {
-      let imageUrl = publishImage;
-      if (publishImage?.startsWith("data:")) {
-        const upload = await fetch("/api/meta/assets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ dataUrl: publishImage }) });
-        const asset = await upload.json();
-        if (!upload.ok) throw new Error(asset.error);
-        imageUrl = asset.url;
-      }
-      const data = await call("POST", { product, caption, title, imageUrl, platform, productUrl: product.url });
-      setDraft({ id: data.campaign.id, variationId: data.campaign.variationId });
-      setState("review");
-      setMessage(`${label} draft saved with the selected creative. Review it before approval.`);
-    } catch (error) {
-      setState("editing");
-      setMessage(error instanceof Error ? error.message : "Unable to save draft.");
-    }
-  }
-
-  async function approve() {
-    if (!draft) return;
-    setState("approving");
-    try {
-      await call("PATCH", { action: "approve", campaignId: draft.id, variationId: draft.variationId });
-      setState("approved");
-      setMessage("Approved ✓ This still has not been published.");
-    } catch (error) {
-      setState("review");
-      setMessage(error instanceof Error ? error.message : "Unable to approve.");
-    }
-  }
-
-  async function schedule() {
-    if (!draft) return;
-    setState("scheduling");
-    try {
-      const iso = new Date(`${scheduledFor}:00+04:00`).toISOString();
-      await call("PATCH", { action: "schedule", campaignId: draft.id, variationId: draft.variationId, scheduledFor: iso });
-      setState("scheduled");
-      setMessage(`Scheduled ✓ for ${scheduledFor.replace("T", " ")} UAE time.`);
-    } catch (error) {
-      setState("approved");
-      setMessage(error instanceof Error ? error.message : "Unable to schedule.");
-    }
-  }
-
-  const preview = publishImage;
-  return <section className="publishing-approval">
-    <div className="publishing-title"><div><span>META APPROVAL</span><h3>Review the final post</h3><small className={publishImage ? "creative-selected" : "creative-fallback"}>{publishImage ? "Approved AI-generated social creative selected ✓" : "AI creative required — Shopify images cannot be published as campaign creatives"}</small></div><strong className={`publishing-state ${state}`}>{state === "review" ? "READY FOR REVIEW" : state === "saving" ? "SAVING…" : state === "approving" ? "APPROVING…" : state === "scheduling" ? "SCHEDULING…" : state.toUpperCase()}</strong></div>
-    <div className="publishing-platform" role="group" aria-label="Publishing channel"><button type="button" className={platform === "instagram" ? "active" : ""} onClick={() => choosePlatform("instagram")} disabled={state !== "editing"}>Instagram</button><button type="button" className={platform === "facebook" ? "active" : ""} onClick={() => choosePlatform("facebook")} disabled={state !== "editing"}>Facebook Page</button><button type="button" className={platform === "pinterest" ? "active" : ""} onClick={() => choosePlatform("pinterest")} disabled={state !== "editing"}>Pinterest</button></div>
-    <div className="publishing-preview">{preview?<img src={preview} alt={product.title}/>:<div className="publishing-image-required">Select an AI creative in the Creatives tab</div>}<div className="publishing-copy-fields">{platform === "pinterest" && <label>PIN TITLE<input value={title} onChange={event => setTitle(event.target.value)} disabled={state !== "editing"} maxLength={100}/><small>{title.length}/100 characters</small></label>}<label>FINAL {label.toUpperCase()} {platform === "pinterest" ? "DESCRIPTION" : "CAPTION"}<textarea value={caption} onChange={event => setCaption(event.target.value)} disabled={state !== "editing"} maxLength={platform === "pinterest" ? 500 : undefined}/><small>{caption.length}{platform === "pinterest" ? "/500" : ""} characters</small></label></div></div>
-    <div className="publishing-actions">
-      {!draft && <button type="button" className="ui-action" onClick={saveDraft} disabled={state === "saving" || !publishImage || !caption.trim() || (platform === "pinterest" && !title.trim())}><Save size={16}/>{state === "saving" ? "Uploading & saving…" : `Save ${label} Draft`}</button>}
-      {(state === "review" || state === "approving") && <button type="button" className="ui-action approve" onClick={approve} disabled={state === "approving"}><CheckCircle2 size={16}/>{state === "approving" ? "Approving…" : `Approve ${label} Post`}</button>}
-      {(state === "approved" || state === "scheduling") && <><label>UAE DATE &amp; TIME<input type="datetime-local" value={scheduledFor} onChange={event => setScheduledFor(event.target.value)} disabled={state === "scheduling"}/></label><button type="button" className="ui-action" onClick={schedule} disabled={!scheduledFor || state === "scheduling"}><CalendarClock size={16}/>{state === "scheduling" ? "Scheduling…" : "Schedule"}</button></>}
-      {state === "scheduled" && <button type="button" className="ui-action action-complete" disabled><CheckCircle2 size={16}/>Scheduled ✓</button>}
-    </div>
-    {message && <p className="publishing-message">{message}</p>}
-  </section>;
+import {useEffect,useState} from "react";import{CalendarClock,CheckCircle2,Save}from"lucide-react";import type{CampaignCopy,ProductData}from"@/lib/types";
+type Draft={id:string;variationId:string};type Platform="instagram"|"facebook"|"tiktok"|"pinterest";type MediaType="image"|"video";type State="editing"|"saving"|"review"|"approving"|"approved"|"scheduling"|"scheduled";
+type Props={product:ProductData;campaign:CampaignCopy;publishImage?:string;publishVideo?:string};
+export default function PublishingApprovalPanel({product,campaign,publishImage,publishVideo}:Props){
+ const captions:Record<Platform,string>={instagram:`${campaign.instagramCaption}\n\n${campaign.instagramHashtags.join(" ")}`,facebook:`${campaign.facebookCaption}\n\n${campaign.facebookHashtags.join(" ")}`,tiktok:`${campaign.tiktokCaption}\n\n${campaign.tiktokHashtags.join(" ")}`,pinterest:`${campaign.pinterestDescription}\n\n${campaign.pinterestHashtags.join(" ")}`};
+ const[platform,setPlatform]=useState<Platform>("instagram"),[mediaType,setMediaType]=useState<MediaType>(publishVideo?"video":"image"),[caption,setCaption]=useState(captions.instagram),[title,setTitle]=useState(campaign.pinterestTitle),[videoUrl,setVideoUrl]=useState(publishVideo||""),[privacyLevel,setPrivacyLevel]=useState("SELF_ONLY"),[draft,setDraft]=useState<Draft|null>(null),[scheduledFor,setScheduledFor]=useState(""),[state,setState]=useState<State>("editing"),[message,setMessage]=useState("");
+ useEffect(()=>{if(publishVideo)setVideoUrl(publishVideo)},[publishVideo]);
+ const label=platform==="facebook"?"Facebook":platform==="tiktok"?"TikTok":platform==="pinterest"?"Pinterest":"Instagram",effectiveMedia:MediaType=platform==="pinterest"?"image":mediaType,ready=effectiveMedia==="video"?Boolean(videoUrl.trim()):Boolean(publishImage);
+ async function call(method:"POST"|"PATCH",body:unknown){const response=await fetch("/api/meta/campaigns",{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}),data=await response.json();if(!response.ok)throw new Error(data.error||"Publishing action failed.");return data}
+ function choosePlatform(next:Platform){setPlatform(next);setCaption(captions[next]);if(next==="pinterest")setMediaType("image");setMessage("")}
+ function absoluteVideoUrl(value:string){return value.startsWith("/")?`${window.location.origin}${value}`:value}
+ async function saveDraft(){if(!ready){setMessage(effectiveMedia==="video"?"Generate a video or enter its public HTTPS URL first.":"Select an approved AI-generated image first.");return}setState("saving");setMessage("");try{let assetUrl=effectiveMedia==="video"?absoluteVideoUrl(videoUrl.trim()):String(publishImage);if(effectiveMedia==="image"&&publishImage?.startsWith("data:")){const upload=await fetch("/api/meta/assets",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({dataUrl:publishImage})}),asset=await upload.json();if(!upload.ok)throw new Error(asset.error);assetUrl=asset.url}if(!/^https:\/\//i.test(assetUrl))throw new Error("Social publishing requires a public HTTPS media URL.");const data=await call("POST",{product,caption,title,assetUrl,mediaType:effectiveMedia,platform,productUrl:product.url,privacyLevel});setDraft({id:data.campaign.id,variationId:data.campaign.variationId});setState("review");setMessage(`${label} ${effectiveMedia} draft saved. Review the media and caption before approval.`)}catch(error){setState("editing");setMessage(error instanceof Error?error.message:"Unable to save draft.")}}
+ async function approve(){if(!draft)return;setState("approving");try{await call("PATCH",{action:"approve",campaignId:draft.id,variationId:draft.variationId});setState("approved");setMessage("Approved ✓ This has not been published yet.")}catch(error){setState("review");setMessage(error instanceof Error?error.message:"Unable to approve.")}}
+ async function schedule(){if(!draft)return;setState("scheduling");try{const iso=new Date(`${scheduledFor}:00+04:00`).toISOString();await call("PATCH",{action:"schedule",campaignId:draft.id,variationId:draft.variationId,scheduledFor:iso});setState("scheduled");setMessage(`Scheduled ✓ for ${scheduledFor.replace("T"," ")} UAE time.`)}catch(error){setState("approved");setMessage(error instanceof Error?error.message:"Unable to schedule.")}}
+ return <section className="publishing-approval"><div className="publishing-title"><div><span>SOCIAL APPROVAL</span><h3>Review the final post</h3><small className={ready?"creative-selected":"creative-fallback"}>{ready?`${label} ${effectiveMedia} selected ✓`:`Select a ${effectiveMedia} before saving`}</small></div><strong className={`publishing-state ${state}`}>{state==="review"?"READY FOR REVIEW":state.toUpperCase()}</strong></div>
+  <div className="publishing-platform" role="group" aria-label="Publishing channel">{(["instagram","facebook","tiktok","pinterest"]as Platform[]).map(item=><button type="button" key={item} className={platform===item?"active":""} onClick={()=>choosePlatform(item)} disabled={state!=="editing"}>{item==="facebook"?"Facebook Page":item[0].toUpperCase()+item.slice(1)}</button>)}</div>
+  {platform!=="pinterest"&&<div className="publishing-media-type" role="group" aria-label="Post format"><button type="button" className={mediaType==="image"?"active":""} onClick={()=>setMediaType("image")} disabled={state!=="editing"}>Image post</button><button type="button" className={mediaType==="video"?"active":""} onClick={()=>setMediaType("video")} disabled={state!=="editing"}>Video post</button></div>}
+  {effectiveMedia==="video"&&state==="editing"&&<label className="publishing-video-url">PUBLIC VIDEO URL<input value={videoUrl} onChange={event=>setVideoUrl(event.target.value)} placeholder="Generate a video above or paste a public HTTPS MP4 URL"/><small>TikTok requires this URL’s domain to be verified in its developer console.</small></label>}
+  <div className="publishing-preview">{effectiveMedia==="video"?(videoUrl?<video src={videoUrl} controls playsInline/>:<div className="publishing-image-required">Generate or provide a video</div>):publishImage?<img src={publishImage} alt={product.title}/>:<div className="publishing-image-required">Select an AI creative in the Creatives tab</div>}<div className="publishing-copy-fields">{platform==="pinterest"&&<label>PIN TITLE<input value={title} onChange={event=>setTitle(event.target.value)} disabled={state!=="editing"} maxLength={100}/></label>}{platform==="tiktok"&&effectiveMedia==="video"&&<label>TIKTOK PRIVACY<select value={privacyLevel} onChange={event=>setPrivacyLevel(event.target.value)} disabled={state!=="editing"}><option value="SELF_ONLY">Private — only me</option><option value="MUTUAL_FOLLOW_FRIENDS">Friends</option><option value="PUBLIC_TO_EVERYONE">Public</option></select></label>}<label>FINAL {label.toUpperCase()} {platform==="pinterest"?"DESCRIPTION":"CAPTION"}<textarea value={caption} onChange={event=>setCaption(event.target.value)} disabled={state!=="editing"} maxLength={platform==="pinterest"?500:2200}/><small>{caption.length}/{platform==="pinterest"?500:2200} characters</small></label></div></div>
+  <div className="publishing-actions">{!draft&&<button type="button" className="ui-action" onClick={saveDraft} disabled={state==="saving"||!ready||!caption.trim()||(platform==="pinterest"&&!title.trim())}><Save size={16}/>{state==="saving"?"Saving…":`Save ${label} ${effectiveMedia} draft`}</button>}{(state==="review"||state==="approving")&&<button type="button" className="ui-action approve" onClick={approve} disabled={state==="approving"}><CheckCircle2 size={16}/>{state==="approving"?"Approving…":`Approve ${label} ${effectiveMedia}`}</button>}{(state==="approved"||state==="scheduling")&&<><label>UAE DATE &amp; TIME<input type="datetime-local" value={scheduledFor} onChange={event=>setScheduledFor(event.target.value)} disabled={state==="scheduling"}/></label><button type="button" className="ui-action" onClick={schedule} disabled={!scheduledFor||state==="scheduling"}><CalendarClock size={16}/>{state==="scheduling"?"Scheduling…":"Schedule"}</button></>}{state==="scheduled"&&<button type="button" className="ui-action action-complete" disabled><CheckCircle2 size={16}/>Scheduled ✓</button>}</div>{message&&<p className="publishing-message">{message}</p>}</section>
 }

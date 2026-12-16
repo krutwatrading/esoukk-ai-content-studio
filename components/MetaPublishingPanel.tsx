@@ -10,7 +10,7 @@ const icons:Record<string,ReactNode>={instagram:<Instagram/>,facebook:<Facebook/
 const connectPath:Record<string,string>={instagram:"/api/meta/connect",facebook:"/api/facebook/connect",tiktok:"/api/tiktok/connect",whatsapp:"/api/whatsapp/connect",pinterest:"/api/pinterest/connect"};
 
 function setupNote(channelId:string){
-  if(channelId==="tiktok")return "Login Kit uses user.info.basic while Production review is pending.";
+  if(channelId==="tiktok")return "TikTok video publishing requires the video.publish scope, Content Posting API approval, and ai.esoukk.ae verified as a media URL domain. Reconnect after approval to grant the new scope.";
   if(channelId==="facebook")return "Enable Facebook Login for Business with pages_show_list, pages_read_engagement and pages_manage_posts.";
   if(channelId==="whatsapp")return "Use a permanent system-user token. Marketing sends are restricted to opted-in contacts and approved WhatsApp templates.";
   if(channelId==="pinterest")return "Pinterest requires an approved developer app, a business account and a public board ID for Pin publishing.";
