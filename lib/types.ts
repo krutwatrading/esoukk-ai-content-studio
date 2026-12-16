@@ -47,3 +47,24 @@ export type CreativePlan = {
   imagePrompts: string[];
   complianceNotes: string[];
 };
+
+export type VideoBlueprintScene = {
+  time: string;
+  purpose: string;
+  visual: string;
+  dialogue: string;
+  overlay: string;
+  productDirection: string;
+};
+
+export type VideoBlueprint = {
+  title: string;
+  sourceSummary: string;
+  hookStrategy: string;
+  originalHook: string;
+  scenes: VideoBlueprintScene[];
+  soundtrackDirection: string;
+  productionNotes: string[];
+  finalScript: string;
+  complianceNotes: string[];
+};
