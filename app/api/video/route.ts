@@ -38,6 +38,7 @@ export async function POST(request: NextRequest) {
     const product = body.product || {};
     const campaign = body.campaign || {};
     const script = String(body.script || "").trim();
+    const creativeInstructions = String(body.creativeInstructions || "").trim().slice(0, 2000);
     const imageUrl = String(body.imageUrl || "").trim();
     const quality = body.quality === "720p" ? "720p" : "480p";
     if (!script || !imageUrl) return NextResponse.json({ error: "A selected script and product image are required." }, { status: 400 });
@@ -50,7 +51,8 @@ export async function POST(request: NextRequest) {
     const promptText = [
       "25-second vertical 9:16 direct-response product ad for Instagram Reels and TikTok with synchronized native audio.",
       `This is exclusively a ${brand} campaign. Use only the ${brand} brand name; never mention or display the other store brand.`,
-      `Use this spoken narration naturally within 25 seconds: ${script.slice(0, 500)}.`,
+      creativeInstructions ? `USER CREATIVE DIRECTIONS — follow unless they conflict with product accuracy or safety: ${creativeInstructions.slice(0, 180)}.` : "",
+      `Follow this UGC scene blueprint and spoken narration naturally within 25 seconds: ${script.slice(0, 440)}.`,
       `End with the spoken CTA: ${String(campaign.cta || "Shop now")}.`,
       "Pacing: 0-3s scroll-stopping product hook; 3-8s aspirational use context; 8-15s dynamic verified-detail close-ups; 15-21s believable lifestyle desire; 21-25s clean hero reveal and CTA.",
       "Preserve the reference product's exact shape, colour, construction, proportions and branding. Premium energetic camera motion, realistic interaction, clean match cuts, mobile-first framing.",

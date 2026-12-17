@@ -4,10 +4,14 @@ import {Film,Link2,Upload,Video,WandSparkles} from "lucide-react";
 import type {ProductData,VideoBlueprint} from "@/lib/types";
 import {productBrandLabel} from "@/lib/product-brand";
 
-type Props={product:ProductData|null;onUseBlueprint:(script:string)=>void};
+type Props={product:ProductData|null;onUseBlueprint:(script:string,instructions:string)=>void};
 type AnalysisResponse={blueprint?:VideoBlueprint;mode?:"ai"|"built-in";warning?:string;error?:string};
 function tiktokId(url:string){return url.match(/tiktok\.com\/.+\/video\/(\d+)/i)?.[1]||""}
 function safeDuration(video:HTMLVideoElement){return Number.isFinite(video.duration)?Math.round(video.duration):25}
+function workableScript(blueprint:VideoBlueprint){
+  const scenes=blueprint.scenes.map((scene,index)=>[`SCENE ${index+1} · ${scene.time} · ${scene.purpose}`,`Visual: ${scene.visual}`,`Dialogue: ${scene.dialogue}`,`Text overlay: ${scene.overlay}`,`Product direction: ${scene.productDirection}`].join("\n")).join("\n\n");
+  return [`UGC VIDEO CREATIVE · ${blueprint.title}`,`HOOK STRATEGY: ${blueprint.hookStrategy}`,`OPENING HOOK: ${blueprint.originalHook}`,scenes,`SOUNDTRACK: ${blueprint.soundtrackDirection}`,`PRODUCTION NOTES:\n${blueprint.productionNotes.map(note=>`- ${note}`).join("\n")}`,`COMPLETE SPOKEN SCRIPT:\n${blueprint.finalScript}`].join("\n\n");
+}
 
 async function sampleFrames(file:File,setProgress:(value:string)=>void){
   const objectUrl=URL.createObjectURL(file),video=document.createElement("video");video.src=objectUrl;video.muted=true;video.playsInline=true;video.preload="metadata";
@@ -24,14 +28,14 @@ async function sampleFrames(file:File,setProgress:(value:string)=>void){
 }
 
 export default function VideoBlueprintLab({product,onUseBlueprint}:Props){
-  const[sourceUrl,setSourceUrl]=useState(""),[file,setFile]=useState<File|null>(null),[preview,setPreview]=useState(""),[transcript,setTranscript]=useState(""),[sceneNotes,setSceneNotes]=useState(""),[rights,setRights]=useState(false),[loading,setLoading]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(""),[blueprint,setBlueprint]=useState<VideoBlueprint|null>(null),[mode,setMode]=useState("");
+  const[sourceUrl,setSourceUrl]=useState(""),[file,setFile]=useState<File|null>(null),[preview,setPreview]=useState(""),[transcript,setTranscript]=useState(""),[sceneNotes,setSceneNotes]=useState(""),[creativeInstructions,setCreativeInstructions]=useState(""),[rights,setRights]=useState(false),[loading,setLoading]=useState(false),[message,setMessage]=useState(""),[error,setError]=useState(""),[blueprint,setBlueprint]=useState<VideoBlueprint|null>(null),[mode,setMode]=useState("");
   const postId=useMemo(()=>tiktokId(sourceUrl),[sourceUrl]);
   useEffect(()=>{if(!file){setPreview("");return}const url=URL.createObjectURL(file);setPreview(url);return()=>URL.revokeObjectURL(url)},[file]);
   async function analyse(){
     if(!product){setError("Select a KAVIA or eSoukk product first.");return}if(!rights){setError("Confirm that you have permission to use the source as a reference.");return}if(!file&&!transcript.trim()&&!sceneNotes.trim()){setError("A public link can be previewed, but analysis needs an uploaded video, transcript or scene notes.");return}
     setLoading(true);setError("");setMessage(file?"Preparing safe scene samples…":"Creating an original product blueprint…");setBlueprint(null);
     try{let frames:string[]=[],durationSeconds=25;if(file){const sampled=await sampleFrames(file,setMessage);frames=sampled.frames;durationSeconds=sampled.durationSeconds}
-      const response=await fetch("/api/video-blueprint/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sourceUrl,transcript,sceneNotes,frames,durationSeconds,product})}),data=await response.json() as AnalysisResponse;
+      const response=await fetch("/api/video-blueprint/analyze",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({sourceUrl,transcript,sceneNotes,creativeInstructions,frames,durationSeconds,product})}),data=await response.json() as AnalysisResponse;
       if(!response.ok||!data.blueprint)throw new Error(data.error||"Blueprint analysis failed.");setBlueprint(data.blueprint);setMode(data.mode||"");setMessage(data.warning||`${data.mode==="ai"?"Visual analysis":"Original planning"} complete. Review every scene before generation.`)
     }catch(reason){setError(reason instanceof Error?reason.message:"Blueprint analysis failed.");setMessage("")}finally{setLoading(false)}
   }
@@ -45,10 +49,11 @@ export default function VideoBlueprintLab({product,onUseBlueprint}:Props){
       {preview&&<video className="source-video-preview" src={preview} controls playsInline/>}
       <label>TRANSCRIPT OR DIALOGUE — RECOMMENDED<textarea value={transcript} onChange={event=>setTranscript(event.target.value)} placeholder="Paste the spoken dialogue here. It will be analysed for timing and intent, then fully rewritten for your product."/></label>
       <label>OPTIONAL SCENE NOTES<textarea value={sceneNotes} onChange={event=>setSceneNotes(event.target.value)} placeholder="Example: 0–3s close-up hook; 3–8s creator speaks to camera; 8–14s product demo…"/></label>
+      <label>AI VIDEO INSTRUCTIONS — OPTIONAL<textarea value={creativeInstructions} maxLength={2000} onChange={event=>setCreativeInstructions(event.target.value)} placeholder="Example: Use a female UAE creator, warm indoor lighting, conversational delivery, no price on screen, finish with the product in hand."/><small>These directions are considered during blueprint creation and are transferred into Video Studio for final generation.</small></label>
       <label className="rights-confirm"><input type="checkbox" checked={rights} onChange={event=>setRights(event.target.checked)}/><span>I own this video or have permission to use it as a creative reference. I understand the remake will be original.</span></label>
       <button type="button" className="analyse-blueprint" onClick={analyse} disabled={loading||!product}><Video size={17}/>{loading?message||"Analysing…":"Analyse and create blueprint"}</button>
       {!product&&<div className="status">Select a product from the KAVIA or eSoukk catalogue above first.</div>}{message&&!loading&&<div className="status success">{message}</div>}{error&&<div className="status error">{error}</div>}
     </div><aside className="blueprint-product">{product?<><span>SELECTED PRODUCT · {productBrandLabel(product)}</span>{product.images[0]&&<img src={product.images[0]} alt={product.title}/>}<h3>{product.title}</h3><p>The Shopify listing remains authoritative. AI must preserve the product and brand exactly.</p></>:<div className="empty">No product selected</div>}</aside></div>
-    {blueprint&&<div className="blueprint-result"><header><div><span>{mode==="ai"?"AI VISUAL ANALYSIS":"BUILT-IN ORIGINAL PLAN"}</span><h3>{blueprint.title}</h3><p>{blueprint.sourceSummary}</p></div><button type="button" onClick={()=>onUseBlueprint(blueprint.finalScript)}><WandSparkles size={16}/>Use in Video Studio</button></header><div className="blueprint-hook"><strong>ORIGINAL HOOK</strong><p>{blueprint.originalHook}</p><small>{blueprint.hookStrategy}</small></div><div className="blueprint-scenes">{blueprint.scenes.map((scene,index)=><article key={`${scene.time}-${index}`}><b>{scene.time}</b><div><span>{scene.purpose}</span><h4>{scene.visual}</h4><p><strong>Dialogue:</strong> {scene.dialogue}</p><p><strong>On-screen:</strong> {scene.overlay}</p><small>{scene.productDirection}</small></div></article>)}</div><div className="blueprint-script"><strong>FINAL ORIGINAL SCRIPT</strong><p>{blueprint.finalScript}</p></div></div>}
+    {blueprint&&<div className="blueprint-result"><header><div><span>{mode==="ai"?"AI VISUAL ANALYSIS":"BUILT-IN ORIGINAL PLAN"}</span><h3>{blueprint.title}</h3><p>{blueprint.sourceSummary}</p></div><button type="button" onClick={()=>onUseBlueprint(workableScript(blueprint),creativeInstructions)}><WandSparkles size={16}/>Use in Video Studio</button></header><div className="blueprint-hook"><strong>ORIGINAL HOOK</strong><p>{blueprint.originalHook}</p><small>{blueprint.hookStrategy}</small></div><div className="blueprint-scenes">{blueprint.scenes.map((scene,index)=><article key={`${scene.time}-${index}`}><b>{scene.time}</b><div><span>{scene.purpose}</span><h4>{scene.visual}</h4><p><strong>Dialogue:</strong> {scene.dialogue}</p><p><strong>On-screen:</strong> {scene.overlay}</p><small>{scene.productDirection}</small></div></article>)}</div><div className="blueprint-script"><strong>FINAL ORIGINAL SCRIPT</strong><p>{blueprint.finalScript}</p></div></div>}
   </section>
 }
