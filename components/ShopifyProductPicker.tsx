@@ -24,7 +24,7 @@ function productCatalogue(product: ShopifyProduct): Catalogue {
 export default function ShopifyProductPicker({
   onSelect, selectedHandle
 }: {
-  onSelect: (product: ProductData) => void;
+  onSelect: (product: ProductData, variant?: ProductData["variants"][number]) => void;
   selectedHandle?: string;
 }) {
   const [products, setProducts] = useState<ShopifyProduct[]>([]);
@@ -135,6 +135,7 @@ export default function ShopifyProductPicker({
                 <h3>{product.title}</h3>
                 <p>{product.currency} {product.price.toFixed(2)}</p>
                 <small>{product.sku ? `SKU: ${product.sku}` : product.productType || "Product"}</small>
+                {product.variants.some(v=>v.title!=="Default Title")&&<label className="field">Variant / colour for video<select defaultValue="" onChange={e=>onSelect(product,product.variants.find(v=>String(v.id)===e.target.value))}><option value="">Default product photo</option>{product.variants.map(v=><option key={v.id} value={v.id}>{v.title}{v.image?"":" (no variant photo)"}</option>)}</select></label>}
                 <button type="button" className={selectedHandle === product.handle ? "selected-product-button" : ""} onClick={() => onSelect(product)} aria-pressed={selectedHandle === product.handle}>
                   {selectedHandle === product.handle ? <><Check size={16}/> Selected</> : "Use this product"}
                 </button>
