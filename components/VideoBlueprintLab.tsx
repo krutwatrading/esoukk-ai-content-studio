@@ -28,19 +28,33 @@ async function sampleFrames(file:File,setProgress:(value:string)=>void){
 }
 
 export default function VideoBlueprintLab({product,onUseBlueprint}:Props){
-  const [photo,setPhoto]=useState<{url:string;data:string}>();
+  const [photo,setPhoto]=useState<{url:string;data:string;name:string}>();
   const [photoError,setPhotoError]=useState("");
   const [readingPhoto,setReadingPhoto]=useState(false);
   const productPhoto=photo?.url===product?.url?photo?.data:undefined;
   async function attachPhoto(file:File){
     if(!product)return;
     setPhotoError("");
-    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>2*1024*1024){setPhotoError("Choose a JPG, PNG or WebP up to 2 MB.");return}
+    if(file.size>5*1024*1024){setPhotoError("This photo is over 5 MB. Choose a smaller photo.");return}
+    if(!["image/jpeg","image/png","image/webp"].includes(file.type)){setPhotoError("Choose a JPG, PNG or WebP photo.");return}
     setReadingPhoto(true);
     try{
-      const data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(file)});
+      let data=await new Promise<string>((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(file)});
       const image=new Image();image.src=data;await image.decode();
-      setPhoto({url:product.url,data});
+      if(data.length>1400000){
+        const canvas=document.createElement("canvas");
+        const scale=Math.min(1,1400/Math.max(image.naturalWidth,image.naturalHeight));
+        canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+        const ctx=canvas.getContext("2d");
+        if(!ctx)throw new Error("Resize unavailable");
+        ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(image,0,0,canvas.width,canvas.height);
+        data=canvas.toDataURL("image/jpeg",.85);
+        if(data.length>1400000)data=canvas.toDataURL("image/jpeg",.65);
+        if(data.length>1400000)throw new Error("Photo still too large");
+      }
+      setPhoto({url:product.url,data,name:file.name});
     }catch{setPhotoError("This photo could not be opened.")}
     finally{setReadingPhoto(false)}
   }
@@ -68,7 +82,9 @@ export default function VideoBlueprintLab({product,onUseBlueprint}:Props){
       <label>AI VIDEO INSTRUCTIONS — OPTIONAL<textarea value={creativeInstructions} maxLength={2000} onChange={event=>setCreativeInstructions(event.target.value)} placeholder="Example: Use a female UAE creator, warm indoor lighting, conversational delivery, no price on screen, finish with the product in hand."/><small>These directions are considered during blueprint creation and are transferred into Video Studio for final generation.</small></label>
       <label>REPLACEMENT PRODUCT PHOTO<input type="file" accept="image/jpeg,image/png,image/webp" disabled={!product||loading||readingPhoto} onChange={event=>{const file=event.target.files?.[0];event.target.value="";if(file)void attachPhoto(file)}}/><small>Upload the real variant to use in the new video. Its background is not part of the brief.</small></label>
       {productPhoto&&<div><img src={productPhoto} width={140} alt="Replacement product reference"/><button type="button" disabled={loading||readingPhoto} onClick={()=>{setPhoto(undefined);setPhotoError("")}}>Remove product photo</button></div>}
-      {photoError&&<small role="alert">{photoError}</small>}
+      <small>JPG, PNG or WebP · up to 5 MB.</small>
+      {readingPhoto?<small role="status">Preparing photo…</small>:productPhoto&&<small role="status">1 file attached — {photo?.name}</small>}
+      {photoError&&<small role="alert">{photoError} <button type="button" onClick={()=>setPhotoError("")}>Dismiss</button></small>}
       <label className="rights-confirm"><input type="checkbox" checked={rights} onChange={event=>setRights(event.target.checked)}/><span>I own this video or have permission to use it as a creative reference. I understand the remake will be original.</span></label>
       <button type="button" className="analyse-blueprint" onClick={analyse} disabled={loading||!product}><Video size={17}/>{loading?message||"Analysing…":"Analyse and create blueprint"}</button>
       {!product&&<div className="status">Select a product from the KAVIA or eSoukk catalogue above first.</div>}{message&&!loading&&<div className="status success">{message}</div>}{error&&<div className="status error">{error}</div>}
