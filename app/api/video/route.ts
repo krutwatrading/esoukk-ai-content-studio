@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
     const availableVariants = Array.isArray(product.variants) ? product.variants.filter((variant: { available?: boolean }) => variant.available).map((variant: { title?: string }) => variant.title).filter(Boolean).slice(0, 8) : [];
     const brand = productBrandLabel(product);
     const promptText = [
-      body.useVariantPhoto === true ? "The supplied photo is the only product reference. If worn, the actor wears that exact variant throughout. Preserve its colour, pattern, shape and construction. Do not show alternate colours or substitute another product." : "",
+      body.useVariantPhoto === true ? "Inspect the uploaded photo and isolate the product visually. The model wears that exact variant: match its colour, pattern, shape, seams, closures, proportions and branding. Ignore the photo's background, person, props, lighting and surroundings. Create a new setting from the creative directions. Do not copy the photo as a scene or substitute the product." : "",
       "25-second vertical 9:16 direct-response product ad for Instagram Reels and TikTok with synchronized native audio.",
       `This is exclusively a ${brand} campaign. Use only the ${brand} brand name; never mention or display the other store brand.`,
       creativeInstructions ? `USER CREATIVE DIRECTIONS — follow unless they conflict with product accuracy or safety: ${creativeInstructions.slice(0, 180)}.` : "",

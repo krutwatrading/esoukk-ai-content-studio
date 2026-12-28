@@ -2,7 +2,7 @@
 import { useEffect,useMemo,useRef,useState } from "react";
 import { Download,Film,Mic2,Play,RefreshCw,Sparkles } from "lucide-react";
 import type { CampaignCopy,ProductData } from "@/lib/types";
-type Props={product:ProductData;campaign:CampaignCopy;background?:string;blueprintScript?:string;blueprintInstructions?:string;onVideoReady?:(url:string)=>void};
+type Props={product:ProductData;campaign:CampaignCopy;background?:string;blueprintScript?:string;blueprintInstructions?:string;blueprintPhoto?:{productUrl:string;data:string};onVideoReady?:(url:string)=>void};
 type ScriptOption={name:string;hook:string;script:string};
 const voices=[{value:"coral",label:"Coral · warm"},{value:"marin",label:"Marin · polished"},{value:"cedar",label:"Cedar · confident"},{value:"shimmer",label:"Shimmer · bright"}];
 const wait=(ms:number)=>new Promise(resolve=>window.setTimeout(resolve,ms));
@@ -10,7 +10,7 @@ async function jsonResponse(response:Response){const text=await response.text();
 function lines(value:unknown){if(Array.isArray(value))return value.map(String).filter(Boolean);return String(value||"").split(/\n+|\. /).map(item=>item.trim()).filter(Boolean)}
 function fallbacks(product:ProductData,campaign:CampaignCopy):ScriptOption[]{const detail=lines(campaign.reelScript).join(". "),cta=campaign.cta||"Shop now";return[{name:"Product Reveal",hook:campaign.reelHook||`${product.title} is now available.`,script:[campaign.reelHook||`${product.title} is now available.`,detail,campaign.subheadline,`${cta} to view it today.`].filter(Boolean).join(" ")},{name:"Problem to Desire",hook:"Looking for another option?",script:`Looking for another option? ${product.title} is now available. ${campaign.subheadline} ${cta} to see every verified detail.`},{name:"Lifestyle Story",hook:"One product, a different direction.",script:`One product can change an everyday combination. View ${product.title}. ${campaign.subheadline} ${cta} when you are ready.`},{name:"Direct Response",hook:`Stop scrolling—look closer at ${product.title}.`,script:`Stop scrolling and take a closer look at ${product.title}. ${detail||campaign.subheadline} View the current details and available options now. ${cta}.`}]}
 
-export default function VideoProductionStudio({product,campaign,background,blueprintScript,blueprintInstructions,onVideoReady}:Props){
+export default function VideoProductionStudio({product,campaign,background,blueprintScript,blueprintInstructions,blueprintPhoto,onVideoReady}:Props){
  const initial=useMemo(()=>{const standard=fallbacks(product,campaign);return blueprintScript?.trim()?[{name:"Blueprint Lab",hook:"Original reference-led remake",script:blueprintScript.trim()},...standard]:standard},[product,campaign,blueprintScript]);
  const[options,setOptions]=useState(initial),[selected,setSelected]=useState(0),[script,setScript]=useState(initial[0].script),[loadingScripts,setLoadingScripts]=useState(true);
  const[voice,setVoice]=useState("coral"),[quality,setQuality]=useState<"480p"|"720p">("480p"),[audioUrl,setAudioUrl]=useState(""),[videoUrl,setVideoUrl]=useState(""),[previewUrl,setPreviewUrl]=useState(""),[jobId,setJobId]=useState(()=>typeof window==="undefined"?"":window.localStorage.getItem(`esoukk-video-job:${product.handle}`)||"");
@@ -20,6 +20,7 @@ export default function VideoProductionStudio({product,campaign,background,bluep
  const [readingReference,setReadingReference]=useState(false);
  const [referenceError,setReferenceError]=useState("");
  const variantPhoto=reference?.productUrl===product.url?reference.data:undefined;
+ useEffect(()=>{setReference(blueprintPhoto??null)},[blueprintPhoto]);
  async function uploadReference(file:File){
    setReferenceError("");
    if(!["image/jpeg","image/png","image/webp"].includes(file.type)||file.size>2*1024*1024){

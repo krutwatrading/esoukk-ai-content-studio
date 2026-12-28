@@ -8,7 +8,7 @@ import type {ProductData,VideoBlueprint} from "@/lib/types";
 
 export const runtime="nodejs";
 export const maxDuration=60;
-const requestSchema=z.object({sourceUrl:z.string().url().optional().or(z.literal("")),transcript:z.string().max(12000).optional().default(""),sceneNotes:z.string().max(8000).optional().default(""),creativeInstructions:z.string().max(2000).optional().default(""),frames:z.array(z.string().regex(/^data:image\/(?:jpeg|png|webp);base64,/)).max(8).optional().default([]),durationSeconds:z.number().min(3).max(300).optional().default(25),product:z.custom<ProductData>()});
+const requestSchema=z.object({sourceUrl:z.string().url().optional().or(z.literal("")),transcript:z.string().max(12000).optional().default(""),sceneNotes:z.string().max(8000).optional().default(""),creativeInstructions:z.string().max(2000).optional().default(""),frames:z.array(z.string().regex(/^data:image\/(?:jpeg|png|webp);base64,/)).max(8).optional().default([]),durationSeconds:z.number().min(3).max(300).optional().default(25),productPhoto:z.string().max(2800000).regex(/^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/).optional(),product:z.custom<ProductData>()});
 
 function fallback(product:ProductData,duration:number,transcript:string,hasFrames:boolean,creativeInstructions:string):VideoBlueprint{
   const brand=productBrandLabel(product),segment=Math.max(3,Math.round(duration/5));
@@ -44,6 +44,10 @@ Scene notes: ${sceneNotes||"not supplied"}
 User's creative instructions: ${creativeInstructions||"not supplied"}`;
     try{
       const content:Array<{type:"input_text";text:string}|{type:"input_image";image_url:string;detail:"low"}>=[{type:"input_text",text:prompt},...frames.map(image_url=>({type:"input_image" as const,image_url,detail:"low" as const}))];
+      if(parsed.productPhoto) content.push(
+        {type:"input_text",text:"The next image is the actual replacement product, not a source-video frame. Inspect its colour, pattern, shape and construction. Write the new blueprint for that exact product. Ignore the photo's people, props and background."},
+        {type:"input_image",image_url:parsed.productPhoto,detail:"low"}
+      );
       const result=await client.responses.create({model:openAITextModel(),input:[{role:"user",content}]});
       const cleaned=result.output_text.trim().replace(/^```json\s*/i,"").replace(/\s*```$/,"");
       const blueprint=JSON.parse(cleaned) as VideoBlueprint;
