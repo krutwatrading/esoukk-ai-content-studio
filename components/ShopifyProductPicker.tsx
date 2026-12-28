@@ -13,6 +13,18 @@ type ShopifyProduct = ProductData & {
 
 type Catalogue = "kavia" | "esoukk";
 
+function videoColours(product: ProductData) {
+  const colours = new Map<string, ProductData["variants"][number]>();
+  for (const variant of product.variants) {
+    const title = variant.selectedOptions?.find(option => /^(colou?r|shade)$/i.test(option.name.trim()))?.value.trim();
+    if (!title) continue;
+    const key = title.toLowerCase();
+    const current = colours.get(key);
+    if (!current || (!current.image && variant.image)) colours.set(key, { ...variant, title });
+  }
+  return [...colours.values()];
+}
+
 function productCatalogue(product: ShopifyProduct): Catalogue {
   const vendor = (product.vendor || "").trim().toLowerCase();
   const url = product.url.toLowerCase();
@@ -125,7 +137,9 @@ export default function ShopifyProductPicker({
         <>
         {visibleProducts.length === 0 && <div className="empty small">No {catalogue === "kavia" ? "KAVIA" : "eSoukk"} products match this search.</div>}
         <div className="shopify-grid">
-          {visibleProducts.map((product) => (
+          {visibleProducts.map((product) => {
+            const colours = videoColours(product);
+            return (
             <article className={`shopify-product ${selectedHandle === product.handle ? "selected" : ""}`} key={product.adminId}>
               <div className="product-image-wrap">
                 {product.images[0] ? <img src={product.images[0]} alt={product.title}/> : <div className="no-image">No image</div>}
@@ -135,13 +149,13 @@ export default function ShopifyProductPicker({
                 <h3>{product.title}</h3>
                 <p>{product.currency} {product.price.toFixed(2)}</p>
                 <small>{product.sku ? `SKU: ${product.sku}` : product.productType || "Product"}</small>
-                {product.variants.some(v=>v.title!=="Default Title")&&<label className="field">Variant / colour for video<select defaultValue="" onChange={e=>onSelect(product,product.variants.find(v=>String(v.id)===e.target.value))}><option value="">Default product photo</option>{product.variants.map(v=><option key={v.id} value={v.id}>{v.title}{v.image?"":" (no variant photo)"}</option>)}</select></label>}
+                {colours.length>0&&<label className="field">Colour for video<select defaultValue="" onChange={e=>onSelect(product,colours.find(v=>String(v.id)===e.target.value))}><option value="">Default product photo</option>{colours.map(v=><option key={v.id} value={v.id}>{v.title}{v.image?"":" (no colour photo)"}</option>)}</select></label>}
                 <button type="button" className={selectedHandle === product.handle ? "selected-product-button" : ""} onClick={() => onSelect(product)} aria-pressed={selectedHandle === product.handle}>
                   {selectedHandle === product.handle ? <><Check size={16}/> Selected</> : "Use this product"}
                 </button>
               </div>
             </article>
-          ))}
+          );})}
         </div>
         </>
       )}
