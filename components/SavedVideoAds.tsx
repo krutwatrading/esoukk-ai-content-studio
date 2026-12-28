@@ -6,10 +6,23 @@ type SavedImage={path:string;createdAt:string;url:string};
 export default function SavedVideoAds(){
   const [ads,setAds]=useState<SavedAd[]>([]);
   const [active,setActive]=useState("");
+  const [deleting,setDeleting]=useState("");
   const [message,setMessage]=useState("");
   const [images,setImages]=useState<SavedImage[]>([]);
   const [imageMessage,setImageMessage]=useState("");
   const [tab,setTab]=useState<"video"|"image">("video");
+  async function deleteAd(id:string){
+    if(deleting||!window.confirm("Permanently delete this saved video from Creative Library? Downloaded copies won’t be affected."))return;
+    setDeleting(id);
+    try{
+      const response=await fetch("/api/video/saved",{method:"DELETE",headers:{"Content-Type":"application/json"},body:JSON.stringify({id})});
+      if(!response.ok)throw new Error("Delete failed");
+      setAds(current=>current.filter(ad=>ad.id!==id));
+      setActive(current=>current===id?"":current);
+      setMessage("Saved video deleted.");
+    }catch{setMessage("Could not delete this saved video. Try again.")}
+    finally{setDeleting("")}
+  }
   async function refreshImages(){
     setImageMessage("Loading saved images…");
     try{
@@ -37,8 +50,9 @@ export default function SavedVideoAds(){
     <button type="button" className="ghost" onClick={refresh}>Refresh saved ads</button>
     <p role="status">{message}</p>
     {ads.map(ad=><div key={ad.id}>
-      <button type="button" className="ghost" onClick={()=>setActive(ad.id)}>Preview ad · {new Date(ad.createdAt).toLocaleString("en-AE",{timeZone:"Asia/Dubai"})}</button>{" "}
-      <a href={`/api/video/${ad.id}/content?download=1`}>Download MP4</a>
+      <button type="button" className="ghost" aria-expanded={active===ad.id} onClick={()=>setActive(current=>current===ad.id?"":ad.id)}>{active===ad.id?"Minimize preview":"Preview ad"} · {new Date(ad.createdAt).toLocaleString("en-AE",{timeZone:"Asia/Dubai"})}</button>{" "}
+      <a href={`/api/video/${ad.id}/content?download=1`}>Download MP4</a>{" "}
+      <button type="button" className="ghost" disabled={!!deleting} onClick={()=>void deleteAd(ad.id)}>{deleting===ad.id?"Deleting…":"Delete"}</button>
     </div>)}
     {active&&<video key={active} src={`/api/video/${active}/content`} controls playsInline style={{width:"min(100%, 360px)"}}/>}
     </>:<><button type="button" className="ghost" onClick={refreshImages}>Refresh images</button><p role="status">{imageMessage}</p><div className="shopify-grid">{images.map(image=><a key={image.path} href={image.url} target="_blank" rel="noreferrer"><img loading="lazy" src={image.url} alt="Open saved creative" style={{width:"100%",height:180,objectFit:"contain"}}/></a>)}</div></>}
