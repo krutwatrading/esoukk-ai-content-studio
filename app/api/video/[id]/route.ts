@@ -1,9 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { archiveVideoAd } from "@/lib/saved-video-ads";
 
 export const runtime = "nodejs";
 const RUNWAY_API = "https://api.dev.runwayml.com/v1";
-type RunwayTask = { id?: string; status?: string; progress?: number; failure?: string; failureCode?: string };
+type RunwayTask = { id?: string; status?: string; progress?: number; failure?: string; failureCode?: string; output?:string[] };
 
 export async function GET(_: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   const supabase = await createSupabaseServerClient();
@@ -20,5 +21,14 @@ export async function GET(_: NextRequest, { params }: { params: Promise<{ id: st
   if (!response.ok) return NextResponse.json({ error: data.failure || `Runway task lookup failed (HTTP ${response.status}).` }, { status: response.status >= 500 ? 502 : response.status });
   const state = String(data.status || "PENDING").toUpperCase();
   const status = state === "SUCCEEDED" ? "completed" : state === "FAILED" || state === "CANCELED" ? "failed" : state === "RUNNING" || state === "THROTTLED" ? "processing" : "queued";
+  if(status==="completed"){
+    try{
+      if(!data.output?.[0])throw new Error("No video output");
+      await archiveVideoAd(user.id,id,data.output[0]);
+    }catch(error){
+      console.error("Video archive failed",error);
+      return NextResponse.json({error:"The render finished, but saving failed. Use Check saved job again to retry without a new render."},{status:502});
+    }
+  }
   return NextResponse.json({ id: data.id || id, status, progress: status === "completed" ? 100 : Number(data.progress || 0), error: status === "failed" ? data.failure || data.failureCode || `Runway task ${state.toLowerCase()}.` : null });
 }
