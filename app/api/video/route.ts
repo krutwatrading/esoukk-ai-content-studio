@@ -49,6 +49,7 @@ export async function POST(request: NextRequest) {
     const availableVariants = Array.isArray(product.variants) ? product.variants.filter((variant: { available?: boolean }) => variant.available).map((variant: { title?: string }) => variant.title).filter(Boolean).slice(0, 8) : [];
     const brand = productBrandLabel(product);
     const promptText = [
+      body.useVariantPhoto === true ? "The supplied photo is the only product reference. If worn, the actor wears that exact variant throughout. Preserve its colour, pattern, shape and construction. Do not show alternate colours or substitute another product." : "",
       "25-second vertical 9:16 direct-response product ad for Instagram Reels and TikTok with synchronized native audio.",
       `This is exclusively a ${brand} campaign. Use only the ${brand} brand name; never mention or display the other store brand.`,
       creativeInstructions ? `USER CREATIVE DIRECTIONS — follow unless they conflict with product accuracy or safety: ${creativeInstructions.slice(0, 180)}.` : "",
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
       "No slideshow, static poster, text cards, generic montage, invented claims, testimonials, discounts, scarcity, medical or performance claims.",
       `Product: ${String(product.title || "featured product")}; category: ${String(product.productType || "")}; price: ${price || "not stated"}; details: ${String(product.description || "").slice(0, 240)}.`,
       compareAt ? `Verified compare-at price: ${compareAt}.` : "",
-      availableVariants.length ? `Options: ${availableVariants.join(", ")}.` : "",
+      body.useVariantPhoto !== true && availableVariants.length ? `Options: ${availableVariants.join(", ")}.` : "",
     ].filter(Boolean).join(" ").slice(0, 1000);
 
     const response = await fetch(`${RUNWAY_API}/image_to_video`, {
