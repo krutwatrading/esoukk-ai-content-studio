@@ -16,6 +16,7 @@ export default function CreativeEditingStudio(){
   const [image,setImage]=useState<File>();
   const [seconds,setSeconds]=useState(0);
   const [section,setSection]=useState(true);
+  const [inputMode,setInputMode]=useState<"photo"|"footage">("photo");
   const [replacement,setReplacement]=useState<File>();
   const [startTime,setStartTime]=useState(0);
   const [endTime,setEndTime]=useState(5);
@@ -109,15 +110,19 @@ export default function CreativeEditingStudio(){
     <div className="blueprint-inputs">
       <label>Source video — MP4, 2–30 seconds, up to 32 MB<input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={event=>{const next=event.target.files?.[0];setDuration(0);setEdited("");if(next&&(!/\.mp4$/i.test(next.name)||next.size>32*1024*1024)){setFile(undefined);setMessage("Choose an MP4 up to 32 MB.");return}setFile(next);setMessage("")}}/></label>
       {source&&<video key={source} className="source-video-preview" src={source} controls playsInline preload="metadata" onLoadedMetadata={event=>{const length=event.currentTarget.duration;setDuration(Number.isFinite(length)?length:0);if(length<2||length>30)setMessage("Runway requires a clip between 2 and 30 seconds.")}} onError={()=>setMessage("This MP4 could not be previewed.")}/>}
-      <label>AI VIDEO INSTRUCTIONS<textarea maxLength={2000} disabled={busy} value={instructions} onChange={event=>setInstructions(event.target.value)} placeholder="Describe only what should change, and where in the clip."/></label>
-      <label>Optional product guidance image — JPG, PNG or WebP up to 5 MB<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const next=event.target.files?.[0];if(next&&(!/^image\/(jpeg|png|webp)$/.test(next.type)||next.size>5*1024*1024)){event.target.value="";setImage(undefined);setMessage("Pick a supported photo up to 5 MB.");return}setImage(next)}}/></label>
-      <label className="rights-confirm"><input type="checkbox" checked={section} disabled={busy} onChange={event=>setSection(event.target.checked)}/>Edit only this section · Gemini Omni 1.2 Flash (720p)</label>
-      {section&&<><label>Start time (seconds)<input type="number" min={0} step={0.1} value={startTime} disabled={busy} onChange={event=>setStartTime(Number(event.target.value))}/></label><label>End time (seconds)<input type="number" min={0} max={duration||30} step={0.1} value={endTime} disabled={busy} onChange={event=>setEndTime(Number(event.target.value))}/></label><small>Choose 3–9 seconds. Only that section is sent to Gemini. The final export keeps the original audio and re-encodes the video without regenerating the other footage.</small></>}
+      <label>Edit type<select value={inputMode} disabled={busy} onChange={event=>{const mode=event.target.value==="footage"?"footage":"photo";setInputMode(mode);if(mode==="footage"){setSection(true);setImage(undefined)}else{setReplacement(undefined)}setMessage("")}}>
+        <option value="photo">AI product swap — attach a photo</option>
+        <option value="footage">Replace a shot — attach an MP4 (no Runway credits)</option>
+      </select></label>
+      {inputMode==="photo"&&<label>AI VIDEO INSTRUCTIONS<textarea maxLength={2000} disabled={busy} value={instructions} onChange={event=>setInstructions(event.target.value)} placeholder="Describe only what should change, and where in the clip."/></label>}
+      {inputMode==="photo"&&<label>Replacement product photo — JPG, PNG or WebP up to 5 MB<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const next=event.target.files?.[0];if(next&&(!/^image\/(jpeg|png|webp)$/.test(next.type)||next.size>5*1024*1024)){event.target.value="";setImage(undefined);setMessage("Pick a supported photo up to 5 MB.");return}setImage(next)}}/></label>}
+      {inputMode==="photo"&&<label className="rights-confirm"><input type="checkbox" checked={section} disabled={busy} onChange={event=>setSection(event.target.checked)}/>Edit only this section · Gemini Omni 1.2 Flash (720p)</label>}
+      {section&&<><label>Start time (seconds)<input type="number" min={0} step={0.1} value={startTime} disabled={busy} onChange={event=>setStartTime(Number(event.target.value))}/></label><label>End time (seconds)<input type="number" min={0} max={duration||30} step={0.1} value={endTime} disabled={busy} onChange={event=>setEndTime(Number(event.target.value))}/></label>{inputMode==="photo"&&<small>Choose 3–9 seconds. Only that section is sent to Gemini. The final export keeps the original audio and re-encodes the video without regenerating the other footage.</small>}</>}
       {!section&&image&&<label>Time where the replacement product appears (seconds)<input type="number" min={0} step={0.1} value={seconds} disabled={busy} onChange={event=>setSeconds(Number(event.target.value))}/></label>}
-      {duration>0&&(!section||validSection)&&<p><strong>Estimated cost: {credits} credits (US${"$"}{(credits/100).toFixed(2)} before tax)</strong></p>}
+      {inputMode==="photo"&&duration>0&&(!section||validSection)&&<p><strong>Estimated cost: {credits} credits (US${"$"}{(credits/100).toFixed(2)} before tax)</strong></p>}
       <label className="rights-confirm"><input type="checkbox" checked={authorized} disabled={busy} onChange={event=>setAuthorized(event.target.checked)}/>I own this clip or have permission to edit it.</label>
-      {section&&<div className="field">
-        <label>Replace the shot with your own footage — no Runway credits<input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={event=>{
+      {inputMode==="footage"&&<div className="field">
+        <label>Replacement footage — MP4 only, up to 32 MB<input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={event=>{
           const clip=event.target.files?.[0];
           if(clip&&(!/\.mp4$/i.test(clip.name)||clip.size>32*1024*1024)){event.target.value="";setReplacement(undefined);setMessage("Choose a replacement MP4 up to 32 MB.");return}
           setReplacement(clip);setMessage("");
@@ -125,7 +130,7 @@ export default function CreativeEditingStudio(){
         <small>Uses the Start and End times above. Use footage of the exact product, ideally the same length and orientation. Studio keeps the original audio.</small>
         <button type="button" className="ghost" disabled={busy||!file||!replacement||!authorized||!(startTime>=0&&endTime<=duration&&endTime<=30&&endTime-startTime>=1)} onClick={replaceShot}>Replace selected shot without AI</button>
       </div>}
-      <button type="button" className="analyse-blueprint" disabled={busy||!authorized||!instructions.trim()||duration<2||duration>30||(section&&!validSection)} onClick={start}>{busy?"Working on edit…":section?"Review and apply section edit":"Apply full-video corrections"}</button>
+      {inputMode==="photo"&&<button type="button" className="analyse-blueprint" disabled={busy||!authorized||!instructions.trim()||duration<2||duration>30||(section&&!validSection)} onClick={start}>{busy?"Working on edit…":section?"Review and apply section edit":"Apply full-video corrections"}</button>}
       {job&&!busy&&!edited&&<button type="button" className="ghost" onClick={async()=>{setBusy(true);try{await poll(job,sectionJob)}catch(error){setMessage(error instanceof Error?error.message:"Could not check edit.")}finally{setBusy(false)}}}>Check saved edit</button>}
       <div role="status">{message}</div>
       {edited&&<div><h3>Edited video</h3><video key={edited} className="source-video-preview" src={`/api/video/${edited}/content`} controls playsInline/><a href={`/api/video/${edited}/content?download=1`}>Download edited MP4</a></div>}
