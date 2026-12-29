@@ -15,21 +15,27 @@ export default function CreativeEditingStudio(){
   const [duration,setDuration]=useState(0);
   const [image,setImage]=useState<File>();
   const [seconds,setSeconds]=useState(0);
+  const [section,setSection]=useState(true);
+  const [startTime,setStartTime]=useState(0);
+  const [endTime,setEndTime]=useState(5);
+  const [sectionJob,setSectionJob]=useState(false);
+  const validSection=startTime>=0&&endTime<=duration&&endTime-startTime>=3&&endTime-startTime<=9;
+  const credits=section?Math.ceil(8*(endTime-startTime)+(image?1:0)):Math.ceil(duration)*28;
   const [instructions,setInstructions]=useState("");
   const [authorized,setAuthorized]=useState(false);
   const [busy,setBusy]=useState(false);
   const [job,setJob]=useState("");
   const [edited,setEdited]=useState("");
   const [message,setMessage]=useState("");
-  useEffect(()=>{setJob(localStorage.getItem(jobKey)||"")},[]);
+  useEffect(()=>{setJob(localStorage.getItem(jobKey)||"");setSectionJob(localStorage.getItem(jobKey+":section")==="true")},[]);
   useEffect(()=>{
     if(!file){setSource("");return}
     const url=URL.createObjectURL(file);setSource(url);
     return()=>URL.revokeObjectURL(url);
   },[file]);
-  async function poll(id:string){
+  async function poll(id:string,partial:boolean){
     for(let attempt=0;attempt<120;attempt++){
-      const data=await json(`/api/video/${encodeURIComponent(id)}`);
+      const data=partial?await json("/api/video/edit",{action:"finish",authorized:true,id}):await json(`/api/video/${encodeURIComponent(id)}`);
       if(data.status==="completed"){
         setEdited(id);setMessage("Edit saved to Creative Library. Preview it here before downloading.");return;
       }
@@ -41,8 +47,9 @@ export default function CreativeEditingStudio(){
   }
   async function start(){
     if(!file||busy||!authorized||!instructions.trim()||duration<2||duration>30)return;
-    if(image&&(seconds<0||seconds>=duration)){setMessage("Choose a product timestamp within the clip.");return}
-    if(!window.confirm(`Submit one paid Runway Aleph 2.0 edit? Estimated up to ${Math.ceil(duration)*28} credits before tax. The original stays unchanged.`))return;
+    if(section&&!validSection){setMessage("Select 3–9 seconds within the source video.");return}
+    if(!section&&image&&(seconds<0||seconds>=duration)){setMessage("Choose a product timestamp within the clip.");return}
+    if(!window.confirm(`Submit one paid ${section?"Gemini Omni 1.2 Flash section":"Runway Aleph 2.0 full-video"} edit? Estimated ${credits} credits before tax. The original file stays unchanged.`))return;
     setBusy(true);setEdited("");setMessage("Uploading the source clip…");
     try{
       const slot=await json("/api/video/edit",{action:"upload",authorized});
@@ -63,8 +70,8 @@ export default function CreativeEditingStudio(){
         ctx.drawImage(photo,0,0,canvas.width,canvas.height);
         imageData=canvas.toDataURL("image/jpeg",.82);
       }
-      const data=await json("/api/video/edit",{action:"edit",uploadId:slot.uploadId,authorized,instructions,image:imageData,keyframeSeconds:seconds});
-      localStorage.setItem(jobKey,data.id);setJob(data.id);await poll(data.id);
+      const data=await json("/api/video/edit",{action:"edit",uploadId:slot.uploadId,authorized,instructions,image:imageData,keyframeSeconds:seconds,section,start:startTime,end:endTime});
+      localStorage.setItem(jobKey,data.id);localStorage.setItem(jobKey+":section",String(section));setJob(data.id);setSectionJob(section);await poll(data.id,section);
     }catch(error){setMessage(error instanceof Error?error.message:"Could not edit the clip.")}
     finally{setBusy(false)}
   }
@@ -77,10 +84,13 @@ export default function CreativeEditingStudio(){
       {source&&<video key={source} className="source-video-preview" src={source} controls playsInline preload="metadata" onLoadedMetadata={event=>{const length=event.currentTarget.duration;setDuration(Number.isFinite(length)?length:0);if(length<2||length>30)setMessage("Runway requires a clip between 2 and 30 seconds.")}} onError={()=>setMessage("This MP4 could not be previewed.")}/>}
       <label>AI VIDEO INSTRUCTIONS<textarea maxLength={2000} disabled={busy} value={instructions} onChange={event=>setInstructions(event.target.value)} placeholder="Describe only what should change, and where in the clip."/></label>
       <label>Optional product guidance image — JPG, PNG or WebP up to 5 MB<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const next=event.target.files?.[0];if(next&&(!/^image\/(jpeg|png|webp)$/.test(next.type)||next.size>5*1024*1024)){event.target.value="";setImage(undefined);setMessage("Pick a supported photo up to 5 MB.");return}setImage(next)}}/></label>
-      {image&&<label>Time where the replacement product appears (seconds)<input type="number" min={0} step={0.1} value={seconds} disabled={busy} onChange={event=>setSeconds(Number(event.target.value))}/></label>}
+      <label className="rights-confirm"><input type="checkbox" checked={section} disabled={busy} onChange={event=>setSection(event.target.checked)}/>Edit only this section · Gemini Omni 1.2 Flash (720p)</label>
+      {section&&<><label>Start time (seconds)<input type="number" min={0} step={0.1} value={startTime} disabled={busy} onChange={event=>setStartTime(Number(event.target.value))}/></label><label>End time (seconds)<input type="number" min={0} max={duration||30} step={0.1} value={endTime} disabled={busy} onChange={event=>setEndTime(Number(event.target.value))}/></label><small>Choose 3–9 seconds. Only that section is sent to Gemini. The final export keeps the original audio and re-encodes the video without regenerating the other footage.</small></>}
+      {!section&&image&&<label>Time where the replacement product appears (seconds)<input type="number" min={0} step={0.1} value={seconds} disabled={busy} onChange={event=>setSeconds(Number(event.target.value))}/></label>}
+      {duration>0&&(!section||validSection)&&<p><strong>Estimated cost: {credits} credits (US${"$"}{(credits/100).toFixed(2)} before tax)</strong></p>}
       <label className="rights-confirm"><input type="checkbox" checked={authorized} disabled={busy} onChange={event=>setAuthorized(event.target.checked)}/>I own this clip or have permission to edit it.</label>
-      <button type="button" className="analyse-blueprint" disabled={busy||!authorized||!instructions.trim()||duration<2||duration>30} onClick={start}>{busy?"Working on edit…":"Apply corrections with Runway"}</button>
-      {job&&!busy&&!edited&&<button type="button" className="ghost" onClick={async()=>{setBusy(true);try{await poll(job)}catch(error){setMessage(error instanceof Error?error.message:"Could not check edit.")}finally{setBusy(false)}}}>Check saved edit</button>}
+      <button type="button" className="analyse-blueprint" disabled={busy||!authorized||!instructions.trim()||duration<2||duration>30||(section&&!validSection)} onClick={start}>{busy?"Working on edit…":section?"Review and apply section edit":"Apply full-video corrections"}</button>
+      {job&&!busy&&!edited&&<button type="button" className="ghost" onClick={async()=>{setBusy(true);try{await poll(job,sectionJob)}catch(error){setMessage(error instanceof Error?error.message:"Could not check edit.")}finally{setBusy(false)}}}>Check saved edit</button>}
       <div role="status">{message}</div>
       {edited&&<div><h3>Edited video</h3><video key={edited} className="source-video-preview" src={`/api/video/${edited}/content`} controls playsInline/><a href={`/api/video/${edited}/content?download=1`}>Download edited MP4</a></div>}
     </div>
