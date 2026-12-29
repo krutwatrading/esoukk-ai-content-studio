@@ -16,6 +16,7 @@ export default function CreativeEditingStudio(){
   const [image,setImage]=useState<File>();
   const [seconds,setSeconds]=useState(0);
   const [section,setSection]=useState(true);
+  const [replacement,setReplacement]=useState<File>();
   const [startTime,setStartTime]=useState(0);
   const [endTime,setEndTime]=useState(5);
   const [sectionJob,setSectionJob]=useState(false);
@@ -84,6 +85,23 @@ export default function CreativeEditingStudio(){
     }catch(error){setMessage(error instanceof Error?error.message:"Could not edit the clip.")}
     finally{setBusy(false)}
   }
+  async function replaceShot(){
+    if(!file||!replacement||busy||!authorized||!(startTime>=0&&endTime<=duration&&endTime<=30&&endTime-startTime>=1))return;
+    setBusy(true);setEdited("");setMessage("Uploading your source and replacement shot…");
+    try{
+      async function upload(clip:File){
+        const slot=await json("/api/video/edit",{action:"upload",authorized});
+        const {error}=await createSupabaseBrowserClient().storage.from(slot.bucket).uploadToSignedUrl(slot.path,slot.token,clip,{contentType:"video/mp4"});
+        if(error)throw error;
+        return slot.uploadId;
+      }
+      const [uploadId,replacementId]=await Promise.all([upload(file),upload(replacement)]);
+      setMessage("Replacing the selected shot without AI…");
+      const data=await json("/api/video/edit",{action:"replace",authorized,uploadId,replacementId,start:startTime,end:endTime});
+      setEdited(data.id);setMessage("Replacement saved to Creative Library. No Runway credits used.");
+    }catch(error){setMessage(error instanceof Error?error.message:"Could not replace the shot.")}
+    finally{setBusy(false)}
+  }
   return <section className="panel video-blueprint-lab" id="creative-editing-studio">
     <div className="eyebrow">CREATIVE EDITING STUDIO</div>
     <h2>Edit an existing video</h2>
@@ -98,6 +116,15 @@ export default function CreativeEditingStudio(){
       {!section&&image&&<label>Time where the replacement product appears (seconds)<input type="number" min={0} step={0.1} value={seconds} disabled={busy} onChange={event=>setSeconds(Number(event.target.value))}/></label>}
       {duration>0&&(!section||validSection)&&<p><strong>Estimated cost: {credits} credits (US${"$"}{(credits/100).toFixed(2)} before tax)</strong></p>}
       <label className="rights-confirm"><input type="checkbox" checked={authorized} disabled={busy} onChange={event=>setAuthorized(event.target.checked)}/>I own this clip or have permission to edit it.</label>
+      {section&&<div className="field">
+        <label>Replace the shot with your own footage — no Runway credits<input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={event=>{
+          const clip=event.target.files?.[0];
+          if(clip&&(!/\.mp4$/i.test(clip.name)||clip.size>32*1024*1024)){event.target.value="";setReplacement(undefined);setMessage("Choose a replacement MP4 up to 32 MB.");return}
+          setReplacement(clip);setMessage("");
+        }}/></label>
+        <small>Uses the Start and End times above. Use footage of the exact product, ideally the same length and orientation. Studio keeps the original audio.</small>
+        <button type="button" className="ghost" disabled={busy||!file||!replacement||!authorized||!(startTime>=0&&endTime<=duration&&endTime<=30&&endTime-startTime>=1)} onClick={replaceShot}>Replace selected shot without AI</button>
+      </div>}
       <button type="button" className="analyse-blueprint" disabled={busy||!authorized||!instructions.trim()||duration<2||duration>30||(section&&!validSection)} onClick={start}>{busy?"Working on edit…":section?"Review and apply section edit":"Apply full-video corrections"}</button>
       {job&&!busy&&!edited&&<button type="button" className="ghost" onClick={async()=>{setBusy(true);try{await poll(job,sectionJob)}catch(error){setMessage(error instanceof Error?error.message:"Could not check edit.")}finally{setBusy(false)}}}>Check saved edit</button>}
       <div role="status">{message}</div>

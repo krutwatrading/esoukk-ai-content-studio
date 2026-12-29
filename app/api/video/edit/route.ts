@@ -14,11 +14,12 @@ export async function POST(request:Request){
   const body=await request.json().catch(()=>null);
   const upload=body?.action==="upload";
   const finish=body?.action==="finish";
+  const replace=body?.action==="replace";
   const access=await enforceRateLimit(upload?"video-edit-upload":finish?"video-edit-status":"video-edit",upload?20:finish?240:6,3600);
   if(access.response)return access.response;
   if(body?.authorized!==true)return NextResponse.json({error:"Confirm you have permission to edit this video."},{status:400});
   const secret=process.env.RUNWAYML_API_SECRET;
-  if(!secret)return NextResponse.json({error:"Runway is not configured."},{status:503});
+  if(!secret&&!replace&&!upload)return NextResponse.json({error:"Runway is not configured."},{status:503});
   const storage=createSupabaseAdminClient().storage;
   const bucket=storage.from(bucketName);
   const manifests=storage.from(manifestBucketName);
@@ -26,6 +27,27 @@ export async function POST(request:Request){
   const base="https://api.dev.runwayml.com/v1";
   const headers={Authorization:`Bearer ${secret}`,"X-Runway-Version":"2024-11-06","Content-Type":"application/json"};
   try{
+    if(replace){
+      const {uploadId,replacementId,start,end}=body;
+      if(!uuid.test(String(uploadId))||!uuid.test(String(replacementId))||typeof start!=="number"||typeof end!=="number"||!(start>=0&&end<=30&&end-start>=1)){
+        return NextResponse.json({error:"Choose a valid section and upload both MP4 files."},{status:400});
+      }
+      const sign=async(id:string)=>{
+        const {data,error}=await bucket.createSignedUrl(`${owner}/${id}.mp4`,600);
+        if(error)throw error;
+        return data.signedUrl;
+      };
+      const output=await replaceSection(await sign(uploadId),await sign(replacementId),start,end);
+      const name="saved-video-ads";
+      if(!(await storage.getBucket(name)).data){
+        const created=await storage.createBucket(name,{public:false,allowedMimeTypes:["video/mp4"]});
+        if(created.error&&!(await storage.getBucket(name)).data)throw created.error;
+      }
+      const id=randomUUID();
+      const saved=await savedVideoBucket().upload(`${owner}/${id}.mp4`,output,{contentType:"video/mp4"});
+      if(saved.error)throw saved.error;
+      return NextResponse.json({id});
+    }
     if(finish){
       const id=String(body.id);
       if(!uuid.test(id))return NextResponse.json({error:"Invalid edit ID."},{status:400});
