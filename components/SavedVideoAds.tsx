@@ -10,7 +10,7 @@ export default function SavedVideoAds(){
   const [message,setMessage]=useState("");
   const [images,setImages]=useState<SavedImage[]>([]);
   const [imageMessage,setImageMessage]=useState("");
-  const [tab,setTab]=useState<"video"|"image">("video");
+  const [tab,setTab]=useState<"video"|"image"|null>(null);
   async function deleteAd(id:string){
     if(deleting||!window.confirm("Permanently delete this saved video from Creative Library? Downloaded copies won’t be affected."))return;
     setDeleting(id);
@@ -45,7 +45,7 @@ export default function SavedVideoAds(){
     <div className="eyebrow">CREATIVE LIBRARY</div>
     <h2>Creative Library</h2>
     <p>Find, preview and download your saved video ads and image creatives.</p>
-    <div className="actions"><button type="button" className="ghost" aria-pressed={tab==="video"} onClick={()=>{setTab("video");void refresh()}}>Videos</button><button type="button" className="ghost" aria-pressed={tab==="image"} onClick={()=>{setTab("image");void refreshImages()}}>Images</button></div>
+    <div className="actions"><button type="button" className="ghost" aria-expanded={tab==="video"} onClick={()=>{if(tab==="video"){setTab(null);setActive("");return}setTab("video");void refresh()}}>Videos</button><button type="button" className="ghost" aria-pressed={tab==="image"} onClick={()=>{setTab("image");void refreshImages()}}>Images</button></div>
     {tab==="video"?<>
     <button type="button" className="ghost" onClick={refresh}>Refresh saved ads</button>
     <p role="status">{message}</p>
@@ -55,6 +55,6 @@ export default function SavedVideoAds(){
       <button type="button" className="ghost" disabled={!!deleting} onClick={()=>void deleteAd(ad.id)}>{deleting===ad.id?"Deleting…":"Delete"}</button>
     </div>)}
     {active&&<video key={active} src={`/api/video/${active}/content`} controls playsInline style={{width:"min(100%, 360px)"}}/>}
-    </>:<><button type="button" className="ghost" onClick={refreshImages}>Refresh images</button><p role="status">{imageMessage}</p><div className="shopify-grid">{images.map(image=><a key={image.path} href={image.url} target="_blank" rel="noreferrer"><img loading="lazy" src={image.url} alt="Open saved creative" style={{width:"100%",height:180,objectFit:"contain"}}/></a>)}</div></>}
+    </>:tab==="image"?<><button type="button" className="ghost" onClick={refreshImages}>Refresh images</button><p role="status">{imageMessage}</p><div className="shopify-grid">{images.map(image=><a key={image.path} href={image.url} target="_blank" rel="noreferrer"><img loading="lazy" src={image.url} alt="Open saved creative" style={{width:"100%",height:180,objectFit:"contain"}}/></a>)}</div></>:null}
   </section>;
 }
