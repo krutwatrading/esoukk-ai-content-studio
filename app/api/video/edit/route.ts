@@ -113,7 +113,7 @@ export async function POST(request:Request){
       if(!signed.data)throw signed.error;
       videoUri=signed.data.signedUrl;
     }
-    const promptText=`Apply only this correction to the source video. Keep the original framing, timing, camera and setting. Do not add music. ${image?"Use the image for the replacement product only, not its background. ":""}Correction: ${instructions}`;
+    const promptText=`Apply only this correction to the source video. Keep the original framing, timing, camera and setting. Do not add music. ${image?"Replace only the visible target garment with the exact garment in the supplied KAVIA product photo. Match its colour, cut, seams, closures, and visible branding. Keep the same person, pose, movement, and other clothing. Ignore the reference photo background. ":""}Correction: ${instructions}`;
     const response=await fetch(`${base}/video_to_video`,{
       method:"POST",headers,
       body:JSON.stringify(section?{model:"gemini_omni_flash_1.2",videoUri,promptText,mode:"edit",duration:"auto",resolution:"720p",...(image?{references:[{uri:image}]}:{})}:{model:"aleph2",videoUri,promptText,...(image?{keyframes:[{uri:image,seconds}]}:{})})
