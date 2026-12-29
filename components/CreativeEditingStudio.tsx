@@ -39,7 +39,16 @@ export default function CreativeEditingStudio(){
       if(data.status==="completed"){
         setEdited(id);setMessage("Edit saved to Creative Library. Preview it here before downloading.");return;
       }
-      if(data.status==="failed")throw new Error(data.error||"Runway could not complete the edit.");
+      if(data.status==="failed"){
+        localStorage.removeItem(jobKey);
+        localStorage.removeItem(jobKey+":section");
+        setJob("");
+        const reason=typeof data.error==="string"?data.error:"";
+        setMessage(/moderat|blocked|safety/i.test(reason)
+          ?"Blocked by Runway moderation. No edited video was created. Studio will not retry. To keep the rest of the ad, replace this shot with footage of the correct product."
+          :`Edit failed. No edited video was created. ${reason}`.trim());
+        return;
+      }
       setMessage(`Runway edit: ${data.status}…`);
       await new Promise(resolve=>window.setTimeout(resolve,6500));
     }
