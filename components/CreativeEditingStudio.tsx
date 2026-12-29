@@ -48,9 +48,21 @@ export default function CreativeEditingStudio(){
       const slot=await json("/api/video/edit",{action:"upload",authorized});
       const {error}=await createSupabaseBrowserClient().storage.from(slot.bucket).uploadToSignedUrl(slot.path,slot.token,file,{contentType:"video/mp4"});
       if(error)throw error;
-      const imageData=image?await new Promise<string>((resolve,reject)=>{
+      let imageData=image?await new Promise<string>((resolve,reject)=>{
         const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(image);
       }):undefined;
+      if(imageData&&imageData.length>1400000){
+        const photo=new Image();photo.src=imageData;await photo.decode();
+        const canvas=document.createElement("canvas");
+        const scale=Math.min(1,1200/Math.max(photo.naturalWidth,photo.naturalHeight));
+        canvas.width=Math.max(1,Math.round(photo.naturalWidth*scale));
+        canvas.height=Math.max(1,Math.round(photo.naturalHeight*scale));
+        const ctx=canvas.getContext("2d");
+        if(!ctx)throw new Error("Could not resize the product photo.");
+        ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
+        ctx.drawImage(photo,0,0,canvas.width,canvas.height);
+        imageData=canvas.toDataURL("image/jpeg",.82);
+      }
       const data=await json("/api/video/edit",{action:"edit",uploadId:slot.uploadId,authorized,instructions,image:imageData,keyframeSeconds:seconds});
       localStorage.setItem(jobKey,data.id);setJob(data.id);await poll(data.id);
     }catch(error){setMessage(error instanceof Error?error.message:"Could not edit the clip.")}
@@ -64,7 +76,7 @@ export default function CreativeEditingStudio(){
       <label>Source video — MP4, 2–30 seconds, up to 32 MB<input type="file" accept="video/mp4,.mp4" disabled={busy} onChange={event=>{const next=event.target.files?.[0];setDuration(0);setEdited("");if(next&&(!/\.mp4$/i.test(next.name)||next.size>32*1024*1024)){setFile(undefined);setMessage("Choose an MP4 up to 32 MB.");return}setFile(next);setMessage("")}}/></label>
       {source&&<video key={source} className="source-video-preview" src={source} controls playsInline preload="metadata" onLoadedMetadata={event=>{const length=event.currentTarget.duration;setDuration(Number.isFinite(length)?length:0);if(length<2||length>30)setMessage("Runway requires a clip between 2 and 30 seconds.")}} onError={()=>setMessage("This MP4 could not be previewed.")}/>}
       <label>AI VIDEO INSTRUCTIONS<textarea maxLength={2000} disabled={busy} value={instructions} onChange={event=>setInstructions(event.target.value)} placeholder="Describe only what should change, and where in the clip."/></label>
-      <label>Optional product guidance image — JPG, PNG or WebP up to 2 MB<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const next=event.target.files?.[0];if(next&&(!/^image\/(jpeg|png|webp)$/.test(next.type)||next.size>2*1024*1024)){event.target.value="";setImage(undefined);setMessage("Pick a supported photo up to 2 MB.");return}setImage(next)}}/></label>
+      <label>Optional product guidance image — JPG, PNG or WebP up to 5 MB<input type="file" accept="image/jpeg,image/png,image/webp" disabled={busy} onChange={event=>{const next=event.target.files?.[0];if(next&&(!/^image\/(jpeg|png|webp)$/.test(next.type)||next.size>5*1024*1024)){event.target.value="";setImage(undefined);setMessage("Pick a supported photo up to 5 MB.");return}setImage(next)}}/></label>
       {image&&<label>Time where the replacement product appears (seconds)<input type="number" min={0} step={0.1} value={seconds} disabled={busy} onChange={event=>setSeconds(Number(event.target.value))}/></label>}
       <label className="rights-confirm"><input type="checkbox" checked={authorized} disabled={busy} onChange={event=>setAuthorized(event.target.checked)}/>I own this clip or have permission to edit it.</label>
       <button type="button" className="analyse-blueprint" disabled={busy||!authorized||!instructions.trim()||duration<2||duration>30} onClick={start}>{busy?"Working on edit…":"Apply corrections with Runway"}</button>
