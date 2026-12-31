@@ -40,6 +40,8 @@ export async function POST(request: NextRequest) {
     const script = String(body.script || "").trim();
     const creativeInstructions = String(body.creativeInstructions || "").trim().slice(0, 2000);
     const imageUrl = String(body.imageUrl || "").trim();
+    const extraImageUrl=typeof body.extraImageUrl==="string"?body.extraImageUrl.trim():"";
+    if(extraImageUrl&&(extraImageUrl.length>850000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(extraImageUrl)))return NextResponse.json({error:"Invalid second reference photo."},{status:400});
     const quality = body.quality === "720p" ? "720p" : "480p";
     if (!script || !imageUrl) return NextResponse.json({ error: "A selected script and product image are required." }, { status: 400 });
     if (!/^https?:\/\//i.test(imageUrl) && !/^data:image\/(?:png|jpeg|webp);base64,/i.test(imageUrl)) return NextResponse.json({ error: "The selected reference image must be a public image URL or PNG, JPEG, or WebP upload." }, { status: 400 });
@@ -49,6 +51,7 @@ export async function POST(request: NextRequest) {
     const availableVariants = Array.isArray(product.variants) ? product.variants.filter((variant: { available?: boolean }) => variant.available).map((variant: { title?: string }) => variant.title).filter(Boolean).slice(0, 8) : [];
     const brand = productBrandLabel(product);
     const promptText = [
+      extraImageUrl?"Use both images as references for the same product. The first determines the product and colour; the second provides another view or detail. Do not blend variants or copy the photo backgrounds.":"",
       body.useVariantPhoto === true ? "Inspect the uploaded photo and isolate the product visually. The model wears that exact variant: match its colour, pattern, shape, seams, closures, proportions and branding. Ignore the photo's background, person, props, lighting and surroundings. Create a new setting from the creative directions. Do not copy the photo as a scene or substitute the product." : "",
       "25-second vertical 9:16 direct-response product ad for Instagram Reels and TikTok with synchronized native audio.",
       `This is exclusively a ${brand} campaign. Use only the ${brand} brand name; never mention or display the other store brand.`,
@@ -66,7 +69,7 @@ export async function POST(request: NextRequest) {
     const response = await fetch(`${RUNWAY_API}/image_to_video`, {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json", "X-Runway-Version": RUNWAY_VERSION },
-      body: JSON.stringify({ model: "wan3", promptImage: [{ uri: imageUrl }], promptText, ratio: quality === "720p" ? "720:1280" : "480:832", duration: 25, audio: true }),
+      body: JSON.stringify({ model: "wan3", promptImage: [imageUrl,...(extraImageUrl?[extraImageUrl]:[])].map(uri=>({uri})), promptText, ratio: quality === "720p" ? "720:1280" : "480:832", duration: 25, audio: true }),
     });
     const raw = await response.text();
     if (!response.ok) return NextResponse.json({ error: runwayError(raw, response.status) }, { status: response.status >= 500 ? 502 : response.status });
