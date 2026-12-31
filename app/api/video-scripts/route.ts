@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import {creativeProductName} from "@/lib/creative-product-name";
 import OpenAI from "openai";
 import { openAITextModel } from "@/lib/openai-models";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
@@ -25,7 +26,7 @@ export async function POST(request: NextRequest) {
 
 Brand rule: this is exclusively a ${brand} campaign. Use only the ${brand} brand name and never mention the other store brand.
 Natural-language rule: never use formulaic AI-copy words or openings such as "meet", "the edit", "curated edit", "introducing", "discover", "elevate your", "effortless", "step into", "unlock", "embrace", "redefine", "timeless", "must-have", "game-changer", "perfect blend", "new favourite", or "just landed". Use direct, specific retail language.
-Product: ${JSON.stringify({ title: product.title, vendor: product.vendor, productType: product.productType, description: product.description, price: product.price, compareAtPrice: product.compareAtPrice, currency: product.currency, availableVariants: Array.isArray(product.variants) ? product.variants.filter((variant:{available?:boolean})=>variant.available).map((variant:{title?:string})=>variant.title).slice(0,8) : [], url: product.url })}
+Product: ${JSON.stringify({ title: creativeProductName(product.title,product.productType), vendor: product.vendor, productType: product.productType, description: product.description, price: product.price, compareAtPrice: product.compareAtPrice, currency: product.currency, availableVariants: Array.isArray(product.variants) ? product.variants.filter((variant:{available?:boolean})=>variant.available).map((variant:{title?:string})=>variant.title).slice(0,8) : [], url: product.url })}
 Campaign: ${JSON.stringify({ headline: campaign.headline, subheadline: campaign.subheadline, angle: campaign.campaignAngle, cta: campaign.cta, offer: campaign.offer, reelHook: campaign.reelHook })}`,
     });
     const parsed = JSON.parse(response.output_text.replace(/^```json\s*|\s*```$/g, ""));

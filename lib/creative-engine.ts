@@ -1,4 +1,6 @@
 import type { CreativeBrief, CreativePlan } from "./types";
+import {creativeProductName} from "./creative-product-name";
+import {productBrandLabel} from "./product-brand";
 
 const PLATFORM_SPECS = {
   "instagram-feed": { aspectRatio: "4:5", resolution: "1080×1350", durationSeconds: 15 },
@@ -15,13 +17,10 @@ const PLATFORM_SPECS = {
 
 const clean = (value?: string) => (value || "").replace(/\s+/g, " ").trim();
 
-function productName(title: string) {
-  return clean(title).replace(/\s*[-–|].*$/, "").slice(0, 70);
-}
-
 export function generateCreativePlan(brief: CreativeBrief): CreativePlan {
   const p = brief.product;
-  const name = productName(p.title);
+  const name = creativeProductName(p.title,p.productType);
+  const store=productBrandLabel(p);
   const price = `${p.currency} ${p.price.toFixed(0)}`;
   const offer = clean(brief.offer);
   const specs = PLATFORM_SPECS[brief.platform];
@@ -84,12 +83,12 @@ export function generateCreativePlan(brief: CreativeBrief): CreativePlan {
     {
       time: `11–${Math.max(13, specs.durationSeconds - 3)}s`,
       visual: "Lifestyle or UGC proof moment.",
-      overlay: offer || "Affordable luxury at eSoukk",
+      overlay: offer || `Available at ${store}`,
       voiceover: offer || "Premium style without the premium-brand markup."
     },
     {
       time: `${Math.max(13, specs.durationSeconds - 3)}–${specs.durationSeconds}s`,
-      visual: "Clean packshot with product name and eSoukk branding.",
+      visual: `Clean packshot with product name and ${store} branding.`,
       overlay: "SHOP NOW",
       voiceover: "Tap Shop Now before it sells out."
     }
@@ -101,7 +100,7 @@ export function generateCreativePlan(brief: CreativeBrief): CreativePlan {
     resolution: specs.resolution,
     durationSeconds: specs.durationSeconds,
     hookOptions,
-    primaryText: `${name}. ${offer || "Premium style made easy."}\n\nShop now at eSoukk.`,
+    primaryText: `${name}. ${offer || "Premium style made easy."}\n\nShop now at ${store}.`,
     headline: offer || `${name} | Shop Now`,
     cta: "SHOP NOW",
     ugcScript,

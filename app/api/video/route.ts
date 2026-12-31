@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import {creativeProductName} from "@/lib/creative-product-name";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { productBrandLabel } from "@/lib/product-brand";
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
       "Pacing: 0-3s scroll-stopping product hook; 3-8s aspirational use context; 8-15s dynamic verified-detail close-ups; 15-21s believable lifestyle desire; 21-25s clean hero reveal and CTA.",
       "Preserve the reference product's exact shape, colour, construction, proportions and branding. Premium energetic camera motion, realistic interaction, clean match cuts, mobile-first framing.",
       "No slideshow, static poster, text cards, generic montage, invented claims, testimonials, discounts, scarcity, medical or performance claims.",
-      `Product: ${String(product.title || "featured product")}; category: ${String(product.productType || "")}; price: ${price || "not stated"}; details: ${String(product.description || "").slice(0, 240)}.`,
+      `Product: ${creativeProductName(String(product.title || ""),product.productType)}; category: ${String(product.productType || "")}; price: ${price || "not stated"}; details: ${String(product.description || "").slice(0, 240)}.`,
       compareAt ? `Verified compare-at price: ${compareAt}.` : "",
       body.useVariantPhoto !== true && availableVariants.length ? `Options: ${availableVariants.join(", ")}.` : "",
     ].filter(Boolean).join(" ").slice(0, 1000);

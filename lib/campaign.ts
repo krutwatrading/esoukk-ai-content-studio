@@ -1,11 +1,12 @@
 import OpenAI from "openai";
+import {creativeProductName} from "./creative-product-name";
 import {openAITextModel} from "./openai-models";
 import { brand } from "./brand";
 import type { CampaignCopy, CampaignRequest } from "./types";
 import { naturalCampaign } from "./copy-language";
 
 const fallback = (r: CampaignRequest): CampaignCopy => {
-  const name=r.product.title, offer=r.offer?.trim(), store=r.brandProfile?.storeName||brand.storeName, storeKey=store.toLowerCase()==="kavia"?"kavia":"esoukk";
+  const name=creativeProductName(r.product.title,r.product.productType), offer=r.offer?.trim(), store=r.brandProfile?.storeName||brand.storeName, storeKey=store.toLowerCase()==="kavia"?"kavia":"esoukk";
   const igTags=[storeKey==="kavia"?"#KAVIA":"#eSoukk","#UAEFashion","#WomensFashion","#NewArrival","#DubaiStyle","#ShopUAE"];
   if(r.language==="Arabic")return {campaignAngle:"إطلالة عصرية للحياة اليومية في الإمارات",headline:name,subheadline:offer||"إضافة أنيقة لإطلالتك اليومية.",cta:"تسوقي الآن",instagramCaption:`اكتشفي ${name} ✨\n\nاختيار جديد لإطلالة أنيقة تناسب لحظاتك اليومية.${offer?`\n\n${offer}`:""}\n\nتسوقي الآن عبر ${store}.`,instagramHashtags:["#إيسوق","#أزياء_الإمارات","#أناقة","#دبي"],facebookCaption:`وصل حديثاً إلى ${store}: ${name}. اكتشفي تفاصيل المنتج والخيارات المتاحة والسعر الحالي عبر متجرنا الإلكتروني.`,facebookHashtags:["#تسوق_الإمارات","#إيسوق"],storyFrames:[`وصل حديثاً\n${name}`,"أناقة لكل يوم\nاكتشفي التفاصيل",`${offer||"متوفر الآن"}\nتسوقي الآن`],pinterestTitle:`${name} | أفكار أناقة في الإمارات`,pinterestDescription:`احفظي هذه الإطلالة واكتشفي ${name} من ${store}. شاهدي التفاصيل والخيارات المتاحة عبر الإنترنت.`,pinterestHashtags:["#أناقة","#أزياء_الإمارات"],xPost:`وصل حديثاً: ${name}. اكتشفيه الآن عبر ${store} ← ${r.product.url}`,linkedinPost:`إطلاق منتج ناجح في التجارة الإلكترونية يبدأ برسالة واضحة وتجربة متسقة. أحدث إضافاتنا ${name} متاحة الآن عبر ${store}.`,tiktokCaption:`لما تلاقين القطعة اللي تكمل إطلالتك ✨ ${name} متوفر الآن.`,tiktokHashtags:["#فاشن_تيك_توك","#أزياء_الإمارات","#دبي","#إيسوق"],reelHook:"قطعتك الجديدة المفضلة وصلت.",reelScript:["ابدئي بلقطة سريعة للمنتج.","اعرضي التفاصيل المتاحة من دون ادعاءات غير موثقة.","اعرضي إطلالة كاملة.","اختمي باسم المنتج ودعوة للتسوق."],emailSubject:`جديد ${store}: ${name}`,emailPreview:"اكتشفي أحدث إضافاتنا المختارة.",emailBody:`نقدم لكِ ${name}\n\nاكتشفي تفاصيل المنتج والخيارات المتاحة والسعر الحالي عبر متجرنا.${offer?`\n\n${offer}`:""}\n\nتسوقي الآن ←`,hashtags:["#إيسوق","#أزياء_الإمارات"],seoTitle:`${name} | أزياء نسائية في الإمارات | ${store}`,metaDescription:`تسوقي ${name} عبر الإنترنت في الإمارات من ${store}. شاهدي التفاصيل والخيارات المتاحة والأسعار الحالية.`,complianceNotes:["تم استخدام النص الاحتياطي لعدم إعداد مفتاح OpenAI.","راجعي جميع ادعاءات المنتج والعروض قبل النشر."]};
   return {
@@ -50,7 +51,8 @@ Use only supplied product facts. Never invent fabric, origin, sustainability, me
 
 Brand profile: ${JSON.stringify(r.brandProfile||{storeName:brand.storeName,voice:brand.voice})}
 Campaign settings: ${JSON.stringify({goal:r.goal,language:r.language,style:r.style,offer:r.offer||null,audience:r.audience})}
-Product: ${JSON.stringify(r.product)}`});
+Use the supplied product title as the customer-facing name; never cut it mid-word or remove its product category.
+Product: ${JSON.stringify({...r.product,title:creativeProductName(r.product.title,r.product.productType)})}`});
     const generated=JSON.parse(response.output_text) as Partial<CampaignCopy>;
     return naturalCampaign({...base,...generated,hashtags:generated.instagramHashtags||base.instagramHashtags});
   } catch (error) {
