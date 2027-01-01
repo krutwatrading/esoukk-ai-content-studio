@@ -45,9 +45,10 @@ export async function POST(request: NextRequest) {
     if(extraImageUrl&&(extraImageUrl.length>850000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(extraImageUrl)))return NextResponse.json({error:"Invalid second reference photo."},{status:400});
     const quality = body.quality === "720p" ? "720p" : "480p";
     const characterScene=body.mode==="character-scene";
+    const refs:unknown[]=characterScene&&Array.isArray(body.productReferences)?body.productReferences:[];
     const duration=characterScene&&[5,10,15,25].includes(body.duration)?Number(body.duration):25;
-    if(characterScene&&(body.authorized!==true||script.length>1800||imageUrl.length>1400000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(imageUrl)||extraImageUrl)){
-      return NextResponse.json({error:"An authorized character sheet and a scene prompt up to 1,800 characters are required."},{status:400});
+    if(characterScene&&(body.authorized!==true||imageUrl.length>1400000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(imageUrl)||extraImageUrl||refs.length>9||refs.some(ref=>typeof ref!=="string"||ref.length>240000||!/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(ref)))){
+      return NextResponse.json({error:"Use an authorized character sheet and up to nine product photos prepared by Studio."},{status:400});
     }
     if (!script || !imageUrl) return NextResponse.json({ error: "A selected script and product image are required." }, { status: 400 });
     if (!/^https?:\/\//i.test(imageUrl) && !/^data:image\/(?:png|jpeg|webp);base64,/i.test(imageUrl)) return NextResponse.json({ error: "The selected reference image must be a public image URL or PNG, JPEG, or WebP upload." }, { status: 400 });
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
     const availableVariants = Array.isArray(product.variants) ? product.variants.filter((variant: { available?: boolean }) => variant.available).map((variant: { title?: string }) => variant.title).filter(Boolean).slice(0, 8) : [];
     const brand = productBrandLabel(product);
     const promptText = characterScene
-      ? `Use the uploaded sheet only as a reference for one consistent character: retain face, hair, wardrobe and proportions. Its panels are alternate views, not separate people or a layout to show. No sheet, split screen or music. Scene: ${script}`
+      ? `Use image 1 as the sheet for one consistent character. Do not show its layout or panels. ${refs.length?"Use the remaining images as exact product references; they take precedence over the sheet for colour, garment construction, and branding. Do not copy their backgrounds. ":"Preserve the character's wardrobe. "}No split screen or music. Scene: ${script}`
       : [
       extraImageUrl?"Use both images as references for the same product. The first determines the product and colour; the second provides another view or detail. Do not blend variants or copy the photo backgrounds.":"",
       body.useVariantPhoto === true ? "Inspect the uploaded photo and isolate the product visually. The model wears that exact variant: match its colour, pattern, shape, seams, closures, proportions and branding. Ignore the photo's background, person, props, lighting and surroundings. Create a new setting from the creative directions. Do not copy the photo as a scene or substitute the product." : "",
@@ -73,11 +74,12 @@ export async function POST(request: NextRequest) {
       compareAt ? `Verified compare-at price: ${compareAt}.` : "",
       body.useVariantPhoto !== true && availableVariants.length ? `Options: ${availableVariants.join(", ")}.` : "",
     ].filter(Boolean).join(" ").slice(0, 1000);
+    if(characterScene&&promptText.length>20000)return NextResponse.json({error:"This scene plus the reference directions exceeds Runway’s 20,000-character limit. Shorten the prompt or split it into separate scenes."},{status:400});
 
     const response = await fetch(`${RUNWAY_API}/image_to_video`, {
       method: "POST",
       headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json", "X-Runway-Version": RUNWAY_VERSION },
-      body: JSON.stringify({ model: "wan3", promptImage: [imageUrl,...(extraImageUrl?[extraImageUrl]:[])].map(uri=>({uri})), promptText, ratio: quality === "720p" ? "720:1280" : "480:832", duration, audio: !characterScene }),
+      body: JSON.stringify({ model: "wan3", promptImage: [imageUrl,...(characterScene?refs:extraImageUrl?[extraImageUrl]:[])].map(uri=>({uri})), promptText, ratio: quality === "720p" ? "720:1280" : "480:832", duration, audio: !characterScene }),
     });
     const raw = await response.text();
     if (!response.ok) return NextResponse.json({ error: runwayError(raw, response.status) }, { status: response.status >= 500 ? 502 : response.status });
